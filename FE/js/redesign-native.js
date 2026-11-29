@@ -44,6 +44,40 @@ export async function shareLink({ title, text, url }) {
   return false;
 }
 
+/** 앱에서 시작한 소셜 로그인이 돌아오는 주소. 서버(auth.py APP_CALLBACK)와 같아야 한다. */
+const AUTH_SCHEME = 'com.threesecondtrip.app';
+const AUTH_RETURN = `${AUTH_SCHEME}://auth`;
+
+/**
+ * 소셜 로그인을 기기 브라우저로 열고, 서버가 앱 주소로 돌려준 결과의 '#' 뒤 부분(token=… 또는 login_error=…)을 돌려준다.
+ * 사용자가 창을 닫으면 null.
+ *  - iOS: ASWebAuthenticationSession(앱에 넣은 WebAuth 플러그인) — 로그인 창이 앱 위에 뜨고 끝나면 저절로 닫힌다.
+ *  - Android: Custom Tabs(Browser 플러그인) — 돌아오는 주소를 앱이 받아(appUrlOpen) 창을 닫는다.
+ */
+export async function openAuthInBrowser(url) {
+  const pick = (u) => (u && u.startsWith(AUTH_RETURN)) ? (u.split('#')[1] || 'login_error=failed') : null;
+  if (PLATFORM === 'ios' && P().WebAuth) {
+    const r = await P().WebAuth.start({ url, callbackScheme: AUTH_SCHEME });
+    return r?.cancelled ? null : pick(r?.url);
+  }
+  const { App, Browser } = P();
+  if (!Browser || !App) throw new Error('browser plugin missing');
+  return new Promise((resolve) => {
+    let done = false, urlSub = null, closeSub = null;
+    const finish = (v) => {
+      if (done) return; done = true;
+      urlSub?.remove?.(); closeSub?.remove?.();
+      resolve(v);
+    };
+    Promise.resolve(App.addListener('appUrlOpen', (e) => {
+      const frag = pick(e?.url);
+      if (frag) { Browser.close().catch(() => {}); finish(frag); }
+    })).then(h => { urlSub = h; });
+    Promise.resolve(Browser.addListener('browserFinished', () => setTimeout(() => finish(null), 400))).then(h => { closeSub = h; });
+    Browser.open({ url }).catch(() => finish('login_error=failed'));
+  });
+}
+
 function _openSheet() {
   return [...document.querySelectorAll('.bottom-sheet, .cal-sheet, [role="dialog"]')]
     .find(s => !s.hidden && s.offsetParent !== null && getComputedStyle(s).visibility !== 'hidden');

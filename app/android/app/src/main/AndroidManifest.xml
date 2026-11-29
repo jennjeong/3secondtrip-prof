@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 소셜 로그인이 끝나면 서버가 com.threesecondtrip.app://auth 로 돌려보낸다 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.threesecondtrip.app" android:host="auth" />
+            </intent-filter>
+
         </activity>
 
         <provider

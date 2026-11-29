@@ -192,6 +192,21 @@ const SUPPORTED_PROVIDERS = ['google', 'kakao', 'apple', 'naver'];
 
 export function startSocialLogin(provider) {
   if (!SUPPORTED_PROVIDERS.includes(provider)) return;
+  // 앱(iOS·Android)은 앱 안 화면이 아니라 기기 브라우저로 로그인을 연다 — Google 은 앱 안 웹뷰 로그인을 막는다.
+  if (window.Capacitor?.isNativePlatform?.()) {
+    import('./redesign-native.js').then(m => m.openAuthInBrowser(`${API_BASE_URL}/auth/${provider}/login?app=1`))
+      .then((fragment) => {
+        if (!fragment) return;   // 사용자가 로그인 창을 닫음
+        // 웹과 같은 길로 처리한다: #token=… 또는 #login_error=… 를 붙여 첫 화면부터 다시 연다.
+        window.location.replace(`${window.location.pathname}${window.location.search}#${fragment}`);
+        window.location.reload();
+      })
+      .catch(() => {
+        window.location.replace(`${window.location.pathname}${window.location.search}#login_error=failed`);
+        window.location.reload();
+      });
+    return;
+  }
   window.location.href = `${API_BASE_URL}/auth/${provider}/login`;
 }
 

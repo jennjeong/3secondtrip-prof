@@ -42,3 +42,56 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return config
     }
 }
+
+// MARK: - 소셜 로그인 창 (WebAuth)
+// Google 은 앱 안 웹뷰에서의 로그인을 막는다. 그래서 iOS 가 제공하는 인증 창(ASWebAuthenticationSession)으로
+// 로그인을 열고, 서버가 com.threesecondtrip.app://auth#token=… 으로 돌려주면 그 주소를 웹 화면에 넘긴다.
+import AuthenticationServices
+
+@objc(WebAuthPlugin)
+public class WebAuthPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {
+    public let identifier = "WebAuthPlugin"
+    public let jsName = "WebAuth"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise)
+    ]
+    private var session: ASWebAuthenticationSession?
+
+    @objc func start(_ call: CAPPluginCall) {
+        guard let raw = call.getString("url"), let url = URL(string: raw),
+              let scheme = call.getString("callbackScheme"), !scheme.isEmpty else {
+            call.reject("url and callbackScheme are required")
+            return
+        }
+        DispatchQueue.main.async {
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callbackURL, error in
+                self?.session = nil
+                if let callbackURL = callbackURL {
+                    call.resolve(["url": callbackURL.absoluteString])
+                } else if let err = error as? ASWebAuthenticationSessionError, err.code == .canceledLogin {
+                    call.resolve(["cancelled": true])
+                } else {
+                    call.reject(error?.localizedDescription ?? "login failed")
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            self.session = session
+            if !session.start() {
+                self.session = nil
+                call.reject("could not open the login window")
+            }
+        }
+    }
+
+    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        return bridge?.viewController?.view.window ?? ASPresentationAnchor()
+    }
+}
+
+/// Capacitor 화면 — 앱에 직접 넣은 플러그인(WebAuth)을 등록한다.
+class AppBridgeViewController: CAPBridgeViewController {
+    override open func capacitorDidLoad() {
+        bridge?.registerPluginInstance(WebAuthPlugin())
+    }
+}
