@@ -2183,6 +2183,13 @@ html body #homePage .home-foot.home-foot { width: min(1120px, 100% - 32px) !impo
   :root[data-auth="guest"] .bottom-tab-nav:has(.tab-button:nth-child(n+5).is-active)::before { opacity: 0 !important; }
 }
 /* POLISH-END */
+/* 코스 시간표 — 시간·점·장소 사이 간격을 맞추고, 점선이 위아래 점의 정가운데를 같은 간격으로 잇게 한다 */
+.rd-stop.rd-stop { grid-template-columns: 56px 22px minmax(0, 1fr) auto !important; }
+.rd-stop .rd-node.rd-node { height: 22px !important; }
+.rd-stop .rd-node::before, .rd-stops > .rd-stop:first-child .rd-node::before { left: 1px !important; top: 6px !important; width: 10px !important; height: 10px !important; }
+.rd-stops > .rd-stop:first-child .rd-node::before { border-width: 2.5px !important; }
+.rd-move.rd-move { padding-left: 78px !important; overflow: visible !important; }
+.rd-move.rd-move::before { left: 60px !important; width: 4px !important; top: -2px !important; bottom: -2px !important; background: radial-gradient(circle, var(--p-dot) 1.5px, transparent 1.8px) center top / 4px 7px repeat-y !important; }
 }
 
 /* 간편 로그인 — 브랜드 로고 원 네 개를 한 줄로. 주 버튼(흰 로그인)보다 가볍게 */
