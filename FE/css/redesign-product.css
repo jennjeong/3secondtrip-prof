@@ -2038,6 +2038,11 @@ body:has(#homePage.is-active) #appTopbar .topbar-brand { position: static !impor
 .tl-name { font-size: 15px !important; line-height: 1.4 !important; font-weight: 600 !important; color: #FFFFFF !important; overflow-wrap: anywhere !important; }
 .tl-sub { font-size: 13px !important; color: rgba(255,255,255,.6) !important; }
 .tl-move { margin: 0 0 0 71px !important; padding: 2px 0 2px 15px !important; border-left: 2px dotted rgba(255,255,255,.25) !important; font-size: 13px !important; color: rgba(255,255,255,.6) !important; }
+/* 점선을 점에서 다음 점까지 끊김 없이 잇기 (이동 칸 위아래 여백 구간) */
+.tl-row { position: relative !important; }
+.tl-move + .tl-row::before, .tl-row:has(+ .tl-move)::after { content: '' !important; position: absolute !important; left: 71px !important; width: 0 !important; border-left: 2px dotted rgba(255,255,255,.25) !important; }
+.tl-move + .tl-row::before { top: 0 !important; height: 12px !important; }
+.tl-row:has(+ .tl-move)::after { top: 28px !important; bottom: 0 !important; }
 
 /* 카드마다 붙던 예시 배지 정리 */
 #homePage .rc-sample-tag { display: none !important; }
