@@ -2037,7 +2037,7 @@ body:has(#homePage.is-active) #appTopbar .topbar-brand { position: static !impor
 .tl-body { display: flex !important; flex-direction: column !important; gap: 2px !important; min-width: 0 !important; }
 .tl-name { font-size: 15px !important; line-height: 1.4 !important; font-weight: 600 !important; color: #FFFFFF !important; overflow-wrap: anywhere !important; }
 .tl-sub { font-size: 13px !important; color: rgba(255,255,255,.6) !important; }
-.tl-move { margin: 0 0 0 64px !important; padding: 2px 0 2px 16px !important; border-left: 2px dotted rgba(255,255,255,.25) !important; font-size: 13px !important; color: rgba(255,255,255,.6) !important; }
+.tl-move { margin: 0 0 0 71px !important; padding: 2px 0 2px 15px !important; border-left: 2px dotted rgba(255,255,255,.25) !important; font-size: 13px !important; color: rgba(255,255,255,.6) !important; }
 
 /* 카드마다 붙던 예시 배지 정리 */
 #homePage .rc-sample-tag { display: none !important; }
