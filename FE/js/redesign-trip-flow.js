@@ -11,7 +11,7 @@ import { createSearchIndex, prepareQuery, matchKey, prepare, normalize, sameText
 import { CITIES, listCountries, citiesIn, searchCities, findCity, timeZoneFor, utcOffsetMin } from './redesign-cities.js';
 import { openCalendar } from './redesign-calendar.js';
 import { api, trackEvent, ensureAwake } from './redesign-api-adapter.js';
-import { PLACE_MODES, modeOf, langOf, LANG_NAME, localQuery, rankLocal, localScore, famousIndex, shownCategory } from './redesign-local.js';
+import { PLACE_MODES, modeOf, langOf, LANG_NAME, localQuery, rankLocal, localScore, famousIndex, shownCategory, slotFit } from './redesign-local.js';
 import { mustPlaceholder } from './redesign-landmarks.js';
 import { checkTrip, repairTrip, timeToMin, minToTime, travelMinutes, dwellMinutes, landingMinutes, beforeFlight, STATION_MIN, josa } from './redesign-plan-check.js';
 import { groundRoute, RIDE, rideOf } from './redesign-ground.js';
@@ -3164,13 +3164,23 @@ async function _generateScheduleInner(t, btn, startedAt) {
       // 반반 — 하루 첫 관광 자리 하나만 유명한 곳으로
       const famousTurn = mode === 'mix' && CATEGORY_BY_SLOT[slot] === '관광' && !activities.some(a => a.local === 'famous') && famousPlaces.some(c => !usedIds.has(c.place_id));
       if (famousTurn) candidates = famousPlaces;
+      // 자리에 맞는 종류만 — 관광·쇼핑 자리에 식당이, 하루에 카페가 여러 번 들어가지 않게 한다.
+      const dayKinds = activities.filter(a => a.category !== '이동' && a.category !== '숙박').map(a => a.category);
+      const fits = (c) => slotFit(c, slot, dayKinds);
+      if (!candidates.some(c => fits(c) && !usedIds.has(c.place_id))) {
+        const meal = CATEGORY_BY_SLOT[slot] === '식사';
+        const cached = [...slotCache.entries()].filter(([k]) => (CATEGORY_BY_SLOT[k.split('#')[0]] === '식사') === meal).flatMap(([, v]) => v);
+        let more = cached.filter(c => fits(c) && !usedIds.has(c.place_id));
+        if (!more.length && !meal) more = (await searchForSlot(mode === 'famous' ? 'forenoon' : 'nature', round + (mode === 'famous' ? 2 : 0))).filter(c => fits(c) && !usedIds.has(c.place_id));
+        if (more.length) candidates = [...candidates.filter(fits), ...more];
+      } else candidates = candidates.filter(fits);
       const prevAct = activities[activities.length - 1];
       let pick = _pickUnused(candidates, usedIds, _isoLocal(d), time, prevAct, stayMin);
       // 문을 닫았거나 이미 다른 날에 쓴 곳뿐이면 같은 종류의 다른 후보(이미 찾아 둔 것)에서 다시 고른다.
       const shut = (c) => ['closedDay', 'closedNow'].includes(openState(c?.opening_periods, _isoLocal(d), time));
       if (!pick || shut(pick) || usedIds.has(pick.place_id)) {
         const alt = [...slotCache.entries()].filter(([k]) => CATEGORY_BY_SLOT[k.split('#')[0]] === CATEGORY_BY_SLOT[slot] && k.split('#')[0] !== slot).flatMap(([, v]) => v)
-          .filter(c => !usedIds.has(c.place_id) && !shut(c));
+          .filter(c => !usedIds.has(c.place_id) && !shut(c) && fits(c));
         pick = _pickUnused(alt, usedIds, _isoLocal(d), time, prevAct, stayMin) || (pick && !usedIds.has(pick.place_id) ? pick : null);
       }
 

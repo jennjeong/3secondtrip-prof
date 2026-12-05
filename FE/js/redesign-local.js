@@ -167,3 +167,30 @@ export function localMix(g) {
   const stops = (g?.days || []).flatMap(d => d.activities || []).filter(a => a.category !== '이동' && a.category !== '숙박' && !a.sample);
   return { total: stops.length, local: stops.filter(a => a.local === 'local').length, famous: stops.filter(a => a.local === 'famous').length };
 }
+
+/* ── 자리에 맞는 종류인지 ──
+ * 검색어가 ‘시장·야시장·동네 카페’처럼 먹을 곳을 많이 불러와서, 관광·쇼핑 자리까지 식당·카페로 채워지곤 했다.
+ * 하루가 식사 → 관광 → 식사 → 카페·디저트(또는 쇼핑) → 관광 → 식사 순서로 고르게 섞이도록 자리마다 받을 종류를 정한다. */
+const MEAL_SLOTS = new Set(['morning', 'lunch', 'dinner', 'premium', 'food']);
+const SWEET_SLOTS = new Set(['afternoon', 'spa']);          // 카페·디저트가 들어와도 되는 자리
+const FOODY = new Set(['restaurant', 'food', 'meal_takeaway', 'meal_delivery', 'bakery', 'cafe', 'coffee_shop', 'tea_house', 'dessert_shop', 'confectionery', 'bar', 'pub', 'bistro', 'diner', 'deli',
+  'izakaya_restaurant', 'ramen_restaurant', 'noodle_shop', 'wine_bar', 'food_court', 'market', 'farmers_market', 'brunch_restaurant', 'breakfast_restaurant', 'ice_cream_shop', 'night_market']);
+
+/** 장소의 실제 종류 — '식사' · '카페'(디저트 포함) · '관광'(그 밖) */
+export function placeKind(p) {
+  return shownCategory(p, '관광');
+}
+
+/** 이 장소가 이 자리에 맞나. day 는 그날 이미 고른 장소의 종류(placeKind) 목록. */
+export function slotFit(p, slot, day = []) {
+  const types = p?.types || [];
+  if (types.some(t => LODGING.has(t))) return false;
+  const kind = placeKind(p);
+  if (MEAL_SLOTS.has(slot)) {
+    // 식사 자리 — 먹을 곳이면 된다. 종류를 모르면 받아 준다.
+    return !types.length || kind !== '관광' || types.some(t => FOODY.has(t) || /restaurant|food/.test(t));
+  }
+  if (kind === '식사') return false;                                  // 관광·쇼핑·저녁 산책 자리에 식당은 넣지 않는다
+  if (kind === '카페') return SWEET_SLOTS.has(slot) && !day.includes('카페');   // 카페·디저트는 오후 한 번만
+  return true;
+}
