@@ -240,6 +240,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
         <footer class="home-foot" aria-label="서비스 정보">
           <a href="#page=policy&amp;doc=terms" data-policy="terms">이용약관</a>
           <a href="#page=policy&amp;doc=privacy" data-policy="privacy"><b>개인정보 처리방침</b></a>
+          <a href="#page=policy&amp;doc=refund" data-policy="refund">환불 정책</a>
           <a href="#page=feedback" data-nav-to="feedback">문의하기</a>
           <p class="home-foot-note">© 2026 3초 여행 · 일정·비용은 참고용 추정치예요.</p>
         </footer>
@@ -980,7 +981,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
 
           <!-- ③ 월 5,900원 Standard -->
           <article class="sub-card sub-card--accent" data-plan="standard">
-            <div class="sub-badge sub-badge--accent">인기</div>
+            <div class="sub-badge sub-badge--accent">추천</div>
             <h3 class="sub-name">Standard</h3>
             <div class="sub-price">
               <span class="sub-price-num">5,900<span class="sub-price-unit">원/월</span></span>
@@ -994,13 +995,49 @@ html.theme-dark, html.theme-dark body { background: #111418; }
             <button type="button" class="sub-cta sub-cta--primary" data-plan-cta="standard" disabled>출시 예정</button>
           </article>
 
+          <!-- ④ 월 9,900원 Premium -->
+          <article class="sub-card" data-plan="premium">
+            <div class="sub-badge">더 많이 여행한다면</div>
+            <h3 class="sub-name">Premium</h3>
+            <div class="sub-price">
+              <span class="sub-price-num">9,900<span class="sub-price-unit">원/월</span></span>
+              <span class="sub-price-sub">예정가 · 바뀔 수 있어요</span>
+            </div>
+            <ul class="sub-features">
+              <li>✓ Standard 기능 모두</li>
+              <li>✓ 항공·숙소 요금이 내려가면 알림 (예정)</li>
+              <li>✓ 문의 우선 답변 (예정)</li>
+            </ul>
+            <button type="button" class="sub-cta" data-plan-cta="premium" disabled>출시 예정</button>
+          </article>
+
         </div>
 
+        <!-- 요금제 비교 — 월 구독에서만 -->
+        <section class="sub-compare" id="subCompare" aria-labelledby="subCompareTitle">
+          <h2 class="sub-compare-title" id="subCompareTitle">요금제 한눈에 비교</h2>
+          <table class="sub-compare-table">
+            <thead>
+              <tr><th scope="col"><span class="sr-only">기능</span></th><th scope="col">무료</th><th scope="col" class="is-pick">Standard</th><th scope="col">Premium</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">한 달 요금</th><td>0원</td><td class="is-pick">5,900원</td><td>9,900원</td></tr>
+              <tr><th scope="row">일정 만들기</th><td>지금은 무제한</td><td class="is-pick">무제한</td><td>무제한</td></tr>
+              <tr><th scope="row">일정 저장</th><td>지금은 무제한</td><td class="is-pick">무제한</td><td>무제한</td></tr>
+              <tr><th scope="row">지도·동선 보기</th><td><span aria-label="포함">✓</span></td><td class="is-pick"><span aria-label="포함">✓</span></td><td><span aria-label="포함">✓</span></td></tr>
+              <tr><th scope="row">실시간 항공·숙소 요금</th><td><span class="sub-no" aria-label="없음">—</span></td><td class="is-pick"><span aria-label="포함">✓</span></td><td><span aria-label="포함">✓</span></td></tr>
+              <tr><th scope="row">요금 내려가면 알림</th><td><span class="sub-no" aria-label="없음">—</span></td><td class="is-pick"><span class="sub-no" aria-label="없음">—</span></td><td><span aria-label="포함">✓</span></td></tr>
+              <tr><th scope="row">문의 우선 답변</th><td><span class="sub-no" aria-label="없음">—</span></td><td class="is-pick"><span class="sub-no" aria-label="없음">—</span></td><td><span aria-label="포함">✓</span></td></tr>
+            </tbody>
+          </table>
+          <p class="sub-compare-note">유료 요금제는 모두 출시 예정이에요. 가격과 기능은 출시 때 바뀔 수 있어요.</p>
+        </section>
 
         <div class="sub-footnote">
           <p>· 지금은 결제를 받지 않고, 결제 수단도 연결돼 있지 않아요. 무료 체험이나 자동 갱신도 없어요.</p>
           <p>· 위 유료 요금제의 가격·횟수·결제 주기·해지 조건은 출시 전 예정안이라 바뀔 수 있어요.</p>
           <p>· 출시하면 결제 전에 가격, 결제 주기, 체험 기간, 갱신·해지 방법을 이 화면과 결제 단계에서 먼저 보여 드려요.</p>
+          <p>· 결제 취소·환불 기준은 <a href="#page=policy&amp;doc=refund" data-policy="refund">환불 정책</a>에서 볼 수 있어요.</p>
         </div>
       </div>
     </section>
@@ -1671,6 +1708,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
           <button type="button" class="setting-row" id="settingContact"><span class="sr-label">문의하기</span><span class="setting-meta">의견 보내기</span><span class="setting-arrow" aria-hidden="true">›</span></button>
           <a class="setting-row" href="#page=policy&amp;doc=terms" data-policy="terms"><span class="sr-label">이용약관</span><span class="setting-arrow" aria-hidden="true">›</span></a>
           <a class="setting-row" href="#page=policy&amp;doc=privacy" data-policy="privacy"><span class="sr-label">개인정보 처리방침</span><span class="setting-arrow" aria-hidden="true">›</span></a>
+          <a class="setting-row" href="#page=policy&amp;doc=refund" data-policy="refund"><span class="sr-label">환불 정책</span><span class="setting-arrow" aria-hidden="true">›</span></a>
         </div>
       </div>
       <div class="set-view" data-set-view="display" data-set-title="화면" hidden><div class="setting-list">

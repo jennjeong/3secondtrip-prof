@@ -661,7 +661,7 @@ async function _submitReset() {
 }
 
 /* ============ 정책 문서 ============ */
-const POLICY = { terms: { title: '이용약관', url: 'terms.html' }, privacy: { title: '개인정보 처리방침', url: 'privacy.html' } };
+const POLICY = { terms: { title: '이용약관', url: 'terms.html' }, privacy: { title: '개인정보 처리방침', url: 'privacy.html' }, refund: { title: '환불 정책', url: 'refund.html' } };
 async function _showPolicy(doc) {
   const d = POLICY[doc] || POLICY.terms;
   const title = $('#policyTitle'); if (title) title.textContent = d.title;

@@ -2044,6 +2044,40 @@ body:has(#homePage.is-active) #appTopbar .topbar-brand { position: static !impor
 .tl-move + .tl-row::before { top: 0 !important; height: 12px !important; }
 .tl-row:has(+ .tl-move)::after { top: 28px !important; bottom: 0 !important; }
 
+/* ── 요금제 — 세 가지를 나란히, 가운데(Standard)를 눈에 띄게 ── */
+#subscriptionPage .sub-card.sub-card--accent { margin: 12px 0 !important; padding: 20px 18px !important; border: 2px solid var(--p-link) !important; border-radius: 16px !important; background: var(--p-tint) !important; }
+#subscriptionPage .sub-card.sub-card--accent .sub-badge { display: inline-block !important; width: fit-content !important; align-self: flex-start !important; padding: 3px 10px !important; margin-bottom: 8px !important; border-radius: 999px !important; background: var(--p-link) !important; color: #FFFFFF !important; font-size: 12px !important; font-weight: 700 !important; }
+#subscriptionPage .sub-card.sub-card--accent .sub-price-num { font-size: 30px !important; }
+#subscriptionPage .sub-card .sub-cta.sub-cta--primary { background: var(--p-link) !important; color: #FFFFFF !important; }
+#subscriptionPage .sub-card .sub-cta.sub-cta--primary:disabled { opacity: .75 !important; }
+#subscriptionPage .sub-card--accent + .sub-card { border-top: 0 !important; }
+/* 회당 결제 묶음 — 둘러싼 크림색 바탕을 빼고 다른 요금제와 같은 흰 바탕·회색 선으로 */
+#subscriptionPage .payg-options { padding: 0 !important; margin: 12px 0 0 !important; background: none !important; border-radius: 0 !important; gap: 8px !important; }
+#subscriptionPage .payg-option { padding: 12px 14px !important; gap: 0 !important; background: var(--p-bg) !important; border: 1px solid var(--p-line) !important; border-radius: 12px !important; box-shadow: none !important; }
+#subscriptionPage .payg-option input[type="radio"] { position: absolute !important; opacity: 0 !important; width: 1px !important; height: 1px !important; margin: 0 !important; pointer-events: none !important; }
+#subscriptionPage .payg-opt-label { font-size: 15px !important; color: var(--p-ink) !important; }
+#subscriptionPage .payg-opt-price { font-size: 15px !important; color: var(--p-ink) !important; }
+#subscriptionPage .payg-opt-meta { font-size: 13px !important; color: var(--p-ink2) !important; }
+/* 요금제 비교표 */
+#subscriptionPage .sub-compare { margin: 28px 0 0 !important; }
+#subscriptionPage:has(#subGrid[data-billing="payg"]) .sub-compare { display: none !important; }
+#subscriptionPage .sub-compare-title { margin: 0 0 12px !important; font-size: 18px !important; font-weight: 700 !important; color: var(--p-ink) !important; }
+#subscriptionPage .sub-compare-table { width: 100% !important; border-collapse: separate !important; border-spacing: 0 !important; table-layout: fixed !important; font-size: 13px !important; line-height: 1.35 !important; color: var(--p-ink) !important; }
+#subscriptionPage .sub-compare-table th, #subscriptionPage .sub-compare-table td { padding: 11px 4px !important; border-bottom: 1px solid var(--p-line) !important; text-align: center !important; vertical-align: middle !important; overflow-wrap: anywhere !important; }
+#subscriptionPage .sub-compare-table th[scope="row"] { width: 34% !important; padding-left: 0 !important; text-align: left !important; font-weight: 500 !important; color: var(--p-ink2) !important; }
+#subscriptionPage .sub-compare-table thead th { font-size: 13px !important; font-weight: 700 !important; color: var(--p-ink) !important; border-bottom: 1px solid var(--p-ink) !important; }
+#subscriptionPage .sub-compare-table .is-pick { background: var(--p-tint) !important; font-weight: 700 !important; color: var(--p-ink) !important; }
+#subscriptionPage .sub-compare-table thead .is-pick { color: var(--p-link) !important; border-top: 2px solid var(--p-link) !important; border-radius: 10px 10px 0 0 !important; }
+#subscriptionPage .sub-compare-table tbody tr:last-child .is-pick { border-radius: 0 0 10px 10px !important; }
+#subscriptionPage .sub-compare-table .sub-no { color: var(--p-ink3) !important; font-weight: 400 !important; }
+#subscriptionPage .sub-footnote a { color: var(--p-link) !important; text-decoration: underline !important; text-underline-offset: 3px !important; }
+#subscriptionPage .sub-compare-note { margin: 10px 0 0 !important; font-size: 13px !important; color: var(--p-ink2) !important; }
+@media (min-width: 1024px) {
+  #subscriptionPage .sub-grid:not([data-billing="payg"]) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; column-gap: 24px !important; align-items: start !important; }
+  #subscriptionPage .sub-card.sub-card--accent { margin: -12px 0 0 !important; padding: 24px 20px !important; border-top: 2px solid var(--p-link) !important; }
+  #subscriptionPage .sub-compare { max-width: 720px !important; }
+}
+
 /* 카드마다 붙던 예시 배지 정리 */
 #homePage .rc-sample-tag { display: none !important; }
 
