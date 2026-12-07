@@ -11,6 +11,7 @@ import { createSearchIndex, prepareQuery, matchKey, prepare, normalize, sameText
 import { CITIES, listCountries, citiesIn, searchCities, findCity, timeZoneFor, utcOffsetMin } from './redesign-cities.js';
 import { openCalendar } from './redesign-calendar.js';
 import { api, trackEvent, ensureAwake } from './redesign-api-adapter.js';
+import { failFeedbackBlock } from './redesign-feedback.js';
 import { PLACE_MODES, modeOf, langOf, LANG_NAME, localQuery, rankLocal, localScore, famousIndex, shownCategory, slotFit } from './redesign-local.js';
 import { mustPlaceholder } from './redesign-landmarks.js';
 import { checkTrip, repairTrip, timeToMin, minToTime, travelMinutes, dwellMinutes, landingMinutes, beforeFlight, STATION_MIN, josa } from './redesign-plan-check.js';
@@ -98,17 +99,29 @@ export function initTripFlow(state) {
     if (c) { t.cityName = c.name; t.city = c.key; t.country = c.country; t.cityTier = c.tier; t.cityFlag = c.flag; }
     else if (d.city) t._cityText = d.city;
     if (CONCEPTS.some(x => x.key === d.concept)) t.concept = d.concept;
+    const o = d.origin ? findCity(x => x.name === d.origin) : null;
+    if (o) { t.origin = o.key; t.originName = o.name; t.originCountry = o.country; }
+    if (Number(d.people) > 0) {
+      t.adults = Math.min(9, Math.max(1, Math.round(Number(d.people)))); t.children = 0;
+      t.companion = t.adults === 1 ? 'solo' : t.adults === 2 ? 'friend' : 'group';
+    }
+    if (Number(d.budget) > 0) t.budget = Math.round(Number(d.budget));
+    if (d.startDate && d.days) {
+      const s1 = new Date(d.startDate + 'T00:00:00');
+      if (!isNaN(s1)) { const e1 = new Date(s1); e1.setDate(e1.getDate() + Math.max(1, Number(d.days)) - 1); t.startDate = d.startDate; t.endDate = _isoLocal(e1); }
+    }
     const n = Math.max(1, Math.min(MAX_TRIP_DAYS, Number(d.days) || 0));
-    if (d.days) {
+    if (d.days && !t.startDate) {
       // 날짜는 코스 기간에 맞춰 2주 뒤로 임시로 넣고, 2단계에서 바꿀 수 있게 알려 준다.
       const s0 = new Date(); s0.setDate(s0.getDate() + 14);
       const e0 = new Date(s0); e0.setDate(e0.getDate() + n - 1);
       t.startDate = _isoLocal(s0); t.endDate = _isoLocal(e0);
     }
     t._draft = true;
-    step = 1; _showStep(); _applyState();
+    step = Math.min(4, Math.max(1, Number(d.step) || 1)); _showStep(); _applyState();
+    _defaultOrigin();
     _showDraftBanner(false);
-    _showPrefillBanner(d.title);
+    _showPrefillBanner(d.title, d.note);
     _saveDraft();
   });
 
@@ -127,11 +140,23 @@ function _enterCreateTrip(meta = {}) {
   const resume = !meta.prefill && !meta.fresh && !!t._draft;
   if (!meta.prefill && !resume) _resetTripState();
   if (!t.concept) t.concept = '균형';   // 예전 초안에도 기본 스타일을 채운다
-  step = resume ? Math.min(4, Math.max(1, t._draftStep || 1)) : 1;
+  step = resume ? Math.min(4, Math.max(1, t._draftStep || 1)) : (meta.prefill && t._prefillStep) || 1;
+  delete t._prefillStep;
   _showStep(); _applyState();
+  _defaultOrigin();
   _showDraftBanner(resume);
   _showDeviceTrip();
   if (meta.focusCity) requestAnimationFrame(() => $('#tripCitySearch')?.focus());
+}
+
+/** 출발 도시를 비워 두면 다음 단계로 못 가서 — 처음 들어올 때 서울로 채워 두고 바꿀 수 있게 알린다. */
+function _defaultOrigin() {
+  const t = appState.trip;
+  if (t.origin || t._originText || t.city === 'seoul') return;
+  const c = findCity(x => x.name === '서울');
+  if (!c) return;
+  _applyOrigin(c);
+  _setFieldMsg('origin', `✓ ${c.flag} 서울에서 출발해요 · 다른 도시면 바꿔 주세요`, 'ok');
 }
 
 /** 이 기기에 만들어 둔 일정 — 게스트는 '내 일정' 메뉴가 없으므로 만들기에서 다시 연다. 저장 상태를 함께 보여 준다. */
@@ -1162,6 +1187,22 @@ function _refreshMoreMeta() {
   const bm = $('#budgetMoreMeta'); if (bm) bm.textContent = parts.length ? parts.join(' · ') : '선택 · 바꾸지 않아도 돼요';
   const sn = (t.styles || []).length;
   const sm = $('#styleH .form-label-meta'); if (sm) sm.textContent = sn ? `선택 · ${sn}개 선택됨` : '선택 · 여러 개 가능';
+  // 접어 둔 ‘세부 조건’ — 이미 고른 것을 제목 줄에서 바로 보이게
+  const picked = _advancedPicks(t);
+  const ms = $('#styleMoreMeta');
+  if (ms) ms.textContent = picked.length ? `${picked.slice(0, 3).join(', ')}${picked.length > 3 ? ` 외 ${picked.length - 3}개` : ''}` : '선택 · 세부 스타일·꼭 갈 장소·이동·식사';
+  $('#styleMore')?.classList.toggle('has-picks', picked.length > 0);
+}
+
+const _NEED_LABEL = { lessWalk: '걷기 적게', stepFree: '계단 피하기·휠체어', veg: '채식', halal: '할랄', gluten: '글루텐 프리' };
+function _needLabel(n) { return _NEED_LABEL[n] || String(n).replace(/^(custom|diet):/, ''); }
+/** 접어 둔 세부 조건 중 고른 것 — 세부 스타일 · 꼭 갈 장소 · 이동 · 식사 */
+function _advancedPicks(t) {
+  return [
+    ...(t.styles || []),
+    ..._mustList(t).map(x => `꼭 갈 곳 ${x}`),
+    ...(t.needs || []).map(_needLabel),
+  ].filter(Boolean);
 }
 
 function _saveDraft() {
@@ -1190,11 +1231,11 @@ function _showDraftBanner(show) {
   }
 }
 
-function _showPrefillBanner(title) {
+function _showPrefillBanner(title, note) {
   document.getElementById('prefillBanner')?.remove();
   if (!title) return;
   const bar = el('div', { id: 'prefillBanner', class: 'draft-banner', role: 'status' }, [
-    el('span', {}, `‘${title}’에서 도시·기간·스타일을 가져왔어요. 날짜는 임시라 2단계에서 바꿔 주세요.`),
+    el('span', {}, note || `‘${title}’에서 도시·기간·스타일을 가져왔어요. 날짜는 임시라 2단계에서 바꿔 주세요.`),
     el('button', { type: 'button', class: 'btn-text', onclick: () => bar.remove() }, '닫기'),
   ]);
   $('#tripStepProgress')?.before(bar);
@@ -1237,6 +1278,8 @@ function _refreshSummary() {
   const rows = [
     ['장소', (PLACE_MODES.find(x => x[0] === modeOf(t)) || [])[1]],
     ['여행 스타일', [t.concept, ...(t.styles || [])].filter(Boolean).join(', ')],
+    ['꼭 갈 곳', _mustList(t).join(', ')],
+    ['이동·식사 조건', (t.needs || []).map(_needLabel).join(', ')],
     ['함께', t.companion ? _companionLabel(t.companion) : ''],
     ['예산', Number(t.budget) > 0 ? `${t.budget}만원` : ''],
     ground ? ['오가는 길', `${ground.label} · ${ground.from} → ${ground.to} 약 ${_hm(ground.minutes)}`] : ['항공', flight],
@@ -2186,7 +2229,17 @@ const _ALT_STEPS = {
   shorter: { label: '하루 줄이기', short: '', detail: '돌아오는 날을 하루 앞당겨요', opts: null, apply: null },
   noFlight:{ label: '항공권은 따로 계산', short: '항공비 별도', detail: '이미 샀거나 마일리지 등으로 따로 예약할 때', opts: { includeFlight: false }, apply: { includeFlight: false } },
   noHotel: { label: '숙소는 따로 계산', short: '숙소비 별도', detail: '지인 집 등 숙소가 따로 있을 때', opts: { includeHotel: false }, apply: { includeHotel: false } },
+  hotelDown: { label: '숙소 한 단계 낮추기', short: '', detail: '', opts: null, apply: null },   // 지금 숙소 등급에 따라 바뀐다(아래 _hotelDownOf)
 };
+/* 숙소 등급을 한 단계만 낮출 때의 다음 등급.  호스텔로 가는 경우는 ‘숙소를 호스텔로’가 따로 있다. */
+const _HOTEL_DOWN = { luxury: 'upscale', resort: 'upscale', upscale: 'midscale', boutique: 'midscale', ryokan: 'midscale', midscale: 'budget', apt: 'budget' };
+const _HOTEL_NAME = { upscale: '4성급', midscale: '3성급', budget: '2성급·이코노미' };
+function _hotelDownOf(t, bp) {
+  const now = (t.hotelP?.types || [])[0] || bp.hotelType || 'midscale';
+  return _HOTEL_DOWN[now] || null;
+}
+/* 결과 화면 ‘예산에 맞게 조정’에서 보여 줄 한 가지 변경 — 날짜·인원·도시를 바꾸지 않는 것만 */
+export const ADJUST_KEYS = ['hotelDown', 'hostel', 'save', 'lcc'];
 const _IN_PLACE = new Set(['lcc', 'noFlight', 'noHotel']);
 
 export function budgetAlternativesFor(g, actualTotal) {
@@ -2208,16 +2261,19 @@ export function budgetAlternativesFor(g, actualTotal) {
   const baseEst = _estimatePlan(t, base);
   const days = baseEst.days;
   const live = { flight: scope.status.flight === 'live', hotel: scope.status.hotel === 'live' };
+  const down = _hotelDownOf(t, bp);
   const usable = (k) => k === 'shorter' ? days > 1
+    : k === 'hotelDown' ? actual.hotel > 0 && !!down
     : k === 'lcc' ? ride === 'air' && !live.flight && t.flight?.classType !== 'lcc' && actual.flight > 0      // 실시간 요금은 이미 가장 싼 편이라 LCC 추정으로 바꾸지 않는다
     : k === 'hostel' ? actual.hotel > 0 && base.hotelType !== 'hostel' && !(t.hotelP?.types || []).includes('hostel')
     : k === 'save' ? base.level !== '낮음'
     : k === 'noFlight' ? actual.flight > 0
     : k === 'noHotel' ? actual.hotel > 0 : false;
-  const stepOpts = (k) => k === 'shorter' ? { days: days - 1 } : _ALT_STEPS[k].opts;
-  const stepApply = (k) => k === 'shorter' ? { days: days - 1 } : _ALT_STEPS[k].apply;
-  const stepLabel = (k) => k === 'shorter' ? `${_durationLabel(days - 1)}로 줄이기` : k === 'noFlight' ? `${josa(RIDE[ride].ticket, '은', '는')} 따로 계산` : _ALT_STEPS[k].label;
-  const stepShort = (k) => k === 'shorter' ? _durationLabel(days - 1) : k === 'noFlight' ? `${RIDE[ride].fee} 별도` : _ALT_STEPS[k].short;
+  const stepOpts = (k) => k === 'shorter' ? { days: days - 1 } : k === 'hotelDown' ? { hotelType: down } : _ALT_STEPS[k].opts;
+  const stepApply = (k) => k === 'shorter' ? { days: days - 1 } : k === 'hotelDown' ? { hotelTypes: [down] } : _ALT_STEPS[k].apply;
+  const stepLabel = (k) => k === 'shorter' ? `${_durationLabel(days - 1)}로 줄이기` : k === 'noFlight' ? `${josa(RIDE[ride].ticket, '은', '는')} 따로 계산`
+    : k === 'hotelDown' ? `숙소를 ${josaRo(_HOTEL_NAME[down] || '한 단계 아래 등급')} 낮추기` : _ALT_STEPS[k].label;
+  const stepShort = (k) => k === 'shorter' ? _durationLabel(days - 1) : k === 'noFlight' ? `${RIDE[ride].fee} 별도` : k === 'hotelDown' ? `숙소 ${_HOTEL_NAME[down] || ''}`.trim() : _ALT_STEPS[k].short;
   const optsOf = (ks) => Object.assign({ ...base }, ...ks.map(stepOpts));
   const rebuilds = (ks, tt) => tt !== t || !ks.every(k => _IN_PLACE.has(k));
   const estimate = (ks, tt = t) => _estimatePlan(tt, { ...optsOf(ks), ...(rebuilds(ks, tt) ? { air: false } : {}) });   // 다시 만드는 대안은 새 기준(육로면 기차·버스)
@@ -2237,8 +2293,9 @@ export function budgetAlternativesFor(g, actualTotal) {
       apply, lock: { hotelType: o.hotelType, level: o.level }, inPlace: ks.length > 0 && ks.every(k => _IN_PLACE.has(k)),
     };
   };
-  const keys = ['lcc', 'save', 'hostel', 'shorter', 'noFlight', 'noHotel'].filter(usable);
-  const singles = keys.map(k => mk(k, stepLabel(k), k === 'noFlight' && ride !== 'air' ? '이미 샀거나 따로 예매할 때' : _ALT_STEPS[k].detail, project([k]), stepApply(k), [k]));
+  const keys = ['lcc', 'save', 'hotelDown', 'hostel', 'shorter', 'noFlight', 'noHotel'].filter(usable);
+  const detailOf = (k) => k === 'noFlight' && ride !== 'air' ? '이미 샀거나 따로 예매할 때' : k === 'hotelDown' ? '같은 동네의 한 단계 아래 숙소 기준' : _ALT_STEPS[k].detail;
+  const singles = keys.map(k => mk(k, stepLabel(k), detailOf(k), project([k]), stepApply(k), [k]));
   const near = _cheaperNearby(t);
   if (near) {
     const tt = { ...t, city: near.key, cityName: near.name, cityTier: near.tier, country: near.country, arrivalAirport: '' };
@@ -2598,6 +2655,10 @@ function _showGenFailure(message, retry = () => regenerateSchedule()) {
     el('button', { type: 'button', class: 'btn btn-primary', onclick: () => { _hideGenLoading(); retry(); } }, '다시 시도'),
     el('button', { type: 'button', class: 'btn btn-ghost gl-close', onclick: () => { _hideGenLoading(); } }, '입력 화면으로'),
   );
+  // 실패해도 의견을 남길 수 있게 — 도시·기간만 함께 보낸다(분석 이벤트에는 넣지 않는다)
+  const t = appState.trip || {};
+  ov.querySelector('.fail-feedback')?.remove();
+  act.after(failFeedbackBlock([t.cityName, t.days ? (t.days <= 1 ? '당일치기' : `${t.days - 1}박 ${t.days}일`) : ''].filter(Boolean).join(' ')));
   act.querySelector('button')?.focus();
 }
 function _hideGenLoading() {

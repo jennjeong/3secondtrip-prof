@@ -28,7 +28,7 @@
  *    updateRouteSummary, openDayRouteInGoogleMaps.
  */
 
-import { api, API_URL } from './redesign-api-adapter.js';
+import { api, API_URL, trackEvent } from './redesign-api-adapter.js';
 import {
   $, $$, el, showToast,
   getSchedulePlaceName, getScheduleAddress,
@@ -617,12 +617,23 @@ function _highlightMarker(ai) {
   } catch (_) {}
 }
 
+let _autoRetried = false;      // 서버가 깨어나는 중이면 첫 실패 뒤 한 번은 조용히 다시 불러온다
 function _mapLoadFailed(warn, e) {
   console.warn('[map] load failed', e?.message || e);
+  lastResolved = [];            // 다른 날의 좌표로 길찾기를 열지 않게 — 이름 길찾기로 넘어간다
+  clearDayMap();
+  updateRouteSummary(activeDay, null);
   if (!warn) return;
   warn.hidden = false;
+  if (!_autoRetried && e?.message !== 'auth') {
+    _autoRetried = true;
+    warn.replaceChildren(el('span', {}, '지도를 다시 불러오는 중이에요. 그동안 일정 목록과 ‘Google 지도에서 길찾기’는 그대로 쓸 수 있어요.'));
+    setTimeout(() => { if (!mapsLoaded) renderDayRoute(activeDay); }, 4000);
+    return;
+  }
+  trackEvent('map_load_fail');
   warn.replaceChildren(
-    el('span', {}, '지금은 지도를 불러올 수 없어요. 일정 목록·편집과 각 장소의 ‘지도 열기’는 그대로 쓸 수 있어요. '),
+    el('span', {}, '지금은 지도를 불러올 수 없어요. 일정 목록·편집, 각 장소의 ‘지도 열기’, 아래 ‘Google 지도에서 길찾기’는 그대로 쓸 수 있어요. '),
     el('button', { type: 'button', class: 'btn-text smc-retry', onclick: () => { warn.hidden = true; renderDayRoute(activeDay); } }, '다시 시도'),
   );
 }
@@ -724,10 +735,17 @@ export function updateRouteSummary(dayIdx, route) {
  *  External Google Maps deep link
  * ============================================================ */
 export function openDayRouteInGoogleMaps() {
-  if (!lastResolved.length) { showToast('표시할 장소가 없어요'); return; }
+  const mode = ({ DRIVE: 'driving', WALK: 'walking', TRANSIT: 'transit', BICYCLE: 'bicycling' })[travelMode] || 'driving';
+  trackEvent('map_route_opened');
+  if (!lastResolved.length) {
+    // 지도를 못 불러와 좌표가 없어도 — 장소 이름으로 Google 지도 길찾기를 연다.
+    const url = dayRouteUrlByName(getPlacesForDay(activeDay), appState?.generated?.city || '', mode);
+    if (!url) { showToast('표시할 장소가 없어요'); return; }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
   const o = lastResolved[0];
   const d = lastResolved[lastResolved.length - 1];
-  const mode = ({ DRIVE: 'driving', WALK: 'walking', TRANSIT: 'transit', BICYCLE: 'bicycling' })[travelMode] || 'driving';
   const params = new URLSearchParams({
     api: '1',
     origin: `${o.lat},${o.lng}`,
@@ -739,6 +757,18 @@ export function openDayRouteInGoogleMaps() {
     params.set('waypoints', wp);
   }
   window.open('https://www.google.com/maps/dir/?' + params.toString(), '_blank', 'noopener,noreferrer');
+}
+
+/** 좌표 없이 장소 이름으로 만드는 하루 길찾기 주소(지도 로딩 실패 대비). 경유지는 Google 지도 한도에 맞춰 8곳까지. */
+export function dayRouteUrlByName(places, city, mode = 'transit') {
+  const q = (p) => (p.googleMapsQuery || [p.name, city].filter(Boolean).join(' ')).trim();
+  const list = (places || []).filter(p => p && p.name && p.name !== 'Place name not available').map(q).filter(Boolean)
+    .filter((x, i, arr) => i === 0 || x !== arr[i - 1]);          // 체크인·짐 맡기기처럼 같은 곳이 이어지면 한 번만
+  if (!list.length) return '';
+  if (list.length === 1) return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(list[0]);
+  const params = new URLSearchParams({ api: '1', origin: list[0], destination: list[list.length - 1], travelmode: mode });
+  if (list.length > 2) params.set('waypoints', list.slice(1, -1).slice(0, 8).join('|'));
+  return 'https://www.google.com/maps/dir/?' + params.toString();
 }
 
 /* ============================================================

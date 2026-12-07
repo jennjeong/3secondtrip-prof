@@ -69,7 +69,9 @@
     ? (function () { try { return localStorage.getItem('tst_dev_api') || ""; } catch (e) { return ""; } })()   // 로컬 시험용 서버를 고를 때만
     : "https://threesecondtrip-prof.onrender.com";
   // 제휴사 파트너 ID. 값을 넣으면 숙소 링크가 해당 제휴 링크로 바뀐다.
-  window.__AFFILIATE = { bookingAid: "" };
+  // offers: 제휴 상품 실험(도쿄 교통권 또는 입장권 한 종류). 승인된 제휴 계정과 실제 상품 주소가 생기기 전에는 비워 둔다 —
+  //   비어 있으면 화면에 아무것도 나오지 않는다. 항목 형식은 js/redesign-affiliate.js 맨 위 설명 참고.
+  window.__AFFILIATE = { bookingAid: "", offers: [] };
   // 잠든 서버를 화면보다 먼저 깨운다(모듈을 다 받을 때까지 기다리지 않음). 결과는 redesign-api-adapter.js 가 이어 쓴다.
   if (window.__API_BASE_URL && window.fetch && navigator.onLine !== false) {
     window.__wake = fetch(window.__API_BASE_URL + '/health', { cache: 'no-store' }).catch(function () { return null; });
@@ -194,6 +196,10 @@ html.theme-dark, html.theme-dark body { background: #111418; }
               <button type="button" class="dest-chip" data-dest="방콕">방콕</button>
               <button type="button" class="dest-chip" data-dest="파리">파리</button>
             </div>
+            <button type="button" class="trial-cta" id="homeTrial" data-trial-city="도쿄">
+              <span class="trial-cta-t">도쿄 2박 3일 체험</span>
+              <span class="trial-cta-s">예시 일정 바로 보기 · 내 조건으로 바꿀 수 있어요</span>
+            </button>
             <div id="homeTripCard" hidden></div>
           </div>
           <section class="home-window" id="homeFeature" aria-labelledby="homeFeatureH" hidden></section>
@@ -451,6 +457,8 @@ html.theme-dark, html.theme-dark body { background: #111418; }
             <button type="button" class="choice-card" data-place-mode="famous" aria-pressed="false"><span class="ch-label">유명한 곳 위주</span></button>
           </div>
           <p class="form-hint" id="placeModeHint" aria-live="polite"></p>
+          <details class="budget-more style-more" id="styleMore">
+            <summary class="form-section-title">세부 조건 <span class="form-label-meta" id="styleMoreMeta">선택 · 세부 스타일·꼭 갈 장소·이동·식사</span></summary>
           <h4 class="step-subh" id="styleH">세부 스타일 <span class="form-label-meta">선택 · 여러 개 가능</span></h4>
           <div class="check-list" id="styleChips" role="group" aria-labelledby="styleH"></div>
           <form class="check-add" id="styleAdd" novalidate>
@@ -487,6 +495,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
             <button type="submit" class="btn btn-soft btn-sm">추가</button>
           </form>
           <p class="form-hint">식당을 찾을 때만 반영해요. 실제 메뉴와 재료는 방문 전에 확인해 주세요.</p>
+          </details>
         </div>
 
         <!-- Step 4 — Budget (direct input + smart suggestion) -->
@@ -723,6 +732,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
           <div>
             <h1 class="page-title" id="scheduleTitle">나의 일정</h1>
             <p class="page-sub" id="scheduleSub">아직 만든 일정이 없어요</p>
+            <p class="mine-pill" id="scheduleMine" hidden>내 조건으로 만든 일정</p>
           </div>
           <div class="schedule-actions" id="scheduleActions" hidden>
             <button type="button" class="action-btn action-icon save-heart" id="btnSave" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="ab-label sr-only">저장</span></button>
@@ -733,6 +743,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
         </div>
         <p class="save-status" id="saveStatus" role="status" aria-live="polite" hidden></p>
         <p class="shared-banner" id="sharedBanner" hidden>공유받은 일정이에요. 여기서 고쳐도 보낸 사람의 일정은 바뀌지 않아요.</p>
+        <section class="budget-glance" id="budgetGlance" aria-labelledby="budgetGlanceH" hidden></section>
 
         <section class="now-next" id="nowNext" aria-label="여행 중 — 지금과 다음 장소" aria-live="polite" hidden></section>
 
@@ -805,7 +816,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
         </div>
         </section>
         <details class="after-sec after-fold" id="budgetFold">
-          <summary class="after-h">예산 · 확정 금액과 추정 범위</summary>
+          <summary class="after-h">예산 · 항목별 금액과 추정 범위</summary>
         <section class="budget-panel" id="budgetPanel" hidden aria-labelledby="budgetPanelH">
           <h3 class="sr-only" id="budgetPanelH">예산과 예상 지출</h3>
           <dl class="money-rows money-rows--panel" id="budgetPanelRows"></dl>
@@ -821,6 +832,12 @@ html.theme-dark, html.theme-dark body { background: #111418; }
             </div>
             <div id="toolMenuRows"></div>
           </div>
+        </section>
+
+        <section class="section-block useful" id="usefulSection" hidden aria-labelledby="usefulH">
+          <h3 class="section-title" id="usefulH">이 일정, 실제로 쓸 것 같나요?</h3>
+          <p class="section-sub">여행 후기와 별개로, 받아 본 일정이 어땠는지만 알려 주세요.</p>
+          <div id="usefulBody"></div>
         </section>
 
         <section class="section-block" id="reviewSection" hidden>
@@ -1536,7 +1553,8 @@ html.theme-dark, html.theme-dark body { background: #111418; }
       <button type="button" class="chip" data-book-cat="airport" aria-pressed="false">공항이동</button>
     </div>
     <div class="sheet-body book-scroll">
-    <p class="book-notice">결제는 3초 여행이 아닌 예약 사이트에서 해요. 항목을 체크해 <strong>후보로 저장</strong>하고, 예약을 마치면 <strong>예약 완료로 표시</strong>하세요. 금액은 참고용이에요.</p>
+    <p class="book-notice book-notice--est" id="bookingEstNote"><strong>항공편 시각·요금과 숙소 요금은 추정 또는 예시예요.</strong> ‘항공권 검색’·‘숙소 검색’은 검색 결과를 열어요. 실제 가격과 남은 좌석·객실은 그 페이지에서 확인해 주세요.</p>
+    <p class="book-notice">결제는 3초 여행이 아닌 예약 사이트에서 해요. 항목을 체크해 <strong>후보로 저장</strong>하고, 예약을 마치면 <strong>예약 완료로 표시</strong>하세요.</p>
     <p class="book-saved" id="bookingSaved" role="status" hidden></p>
     <div class="book-list" id="bookingList"></div>
     </div>

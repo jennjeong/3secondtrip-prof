@@ -2250,3 +2250,58 @@ html body #homePage .home-foot.home-foot { width: min(1120px, 100% - 32px) !impo
 @media (max-width: 340px) { #authPage .social-row { gap: 12px; } }
 /* 이메일 저장·비밀번호 찾기 — 입력칸 글자 시작선에 맞춰 살짝 안쪽으로 */
 #authPage .acct-row.acct-row { padding: 0 14px !important; }
+
+/* 결과 맨 위 예산 요약 — 입력 예산 · 예상 총액 · 차이를 펼치지 않고 본다(밤하늘 띠 안) */
+#schedulePage .budget-glance { margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--p-line); border-radius: 14px; background: var(--p-tint); color: var(--p-ink); }
+#schedulePage .budget-glance[hidden] { display: none !important; }
+#schedulePage .bgl-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+#schedulePage .bgl-cell { min-width: 0; margin: 0; }
+#schedulePage .bgl-cell dt { font-size: 12px; font-weight: 600; color: var(--p-ink2); }
+#schedulePage .bgl-cell dd { margin: 2px 0 0; font-size: 14.5px; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; word-break: keep-all; }
+#schedulePage .bgl-cell dd small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--p-ink3); }
+#schedulePage .bgl-cell.is-over dd { color: #FFB4A8; }
+#schedulePage .bgl-cell.is-under dd { color: #A8E0BE; }
+#schedulePage .bgl-scope, #schedulePage .bgl-kind { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--p-ink2); }
+#schedulePage .bgl-kind { margin-top: 2px; }
+#schedulePage .bgl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; }
+#schedulePage .bgl-actions .btn-sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
+#schedulePage .band-trip .bgl-adjust.bgl-adjust { background: #FFFFFF !important; color: #0A1222 !important; border: 0 !important; }
+#schedulePage .band-trip .bgl-adjust.bgl-adjust:active { background: #E4EAF3 !important; }
+#schedulePage .bgl-more { min-height: 40px; padding: 0; background: none; border: 0; color: var(--p-link); font-size: 13.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#schedulePage .bgl-more:focus-visible, #schedulePage .bgl-adjust:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+@media (max-width: 390px) { #schedulePage .bgl-cell dd { font-size: 13.5px; } }
+.alt-cmp-row.is-over dt, .alt-cmp-row.is-over dd { color: var(--r-danger, #B42318); font-weight: 700; }
+.alt-more { display: block; margin: 14px auto 0; min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--p-link); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* 예약 후보 — 추정·예시 안내는 스크롤 없이 맨 위에, 제휴 링크 표시는 버튼 바로 옆에 */
+#bookingSheet .book-notice--est { margin-bottom: 8px !important; padding: 10px 12px !important; border-radius: 12px; background: var(--p-tint); color: var(--p-ink) !important; font-size: 13px !important; line-height: 1.5 !important; }
+.book-aff { flex-basis: 100%; font-size: 12px; line-height: 1.45; color: var(--p-ink2); }
+/* 홈 ‘도쿄 2박 3일 체험’ — 검색 아래 한 줄, 예시 일정을 바로 연다 */
+#homePage .trial-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 14px 0 0; padding: 12px 44px 12px 14px; position: relative; border: 1px solid rgba(255,255,255,.22); border-radius: 12px; background: rgba(255,255,255,.06); color: #FFFFFF; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#homePage .trial-cta::after { content: ''; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; border: solid rgba(255,255,255,.8); border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg); }
+#homePage .trial-cta:active { background: rgba(255,255,255,.12); }
+#homePage .trial-cta:focus-visible { outline: 2px solid #9CC0FF; outline-offset: 2px; }
+#homePage .trial-cta-t { font-size: 15.5px; font-weight: 700; }
+#homePage .trial-cta-s { font-size: 13px; color: rgba(255,255,255,.7); }
+/* 예시 일정 표시 — 내가 만든 일정과 구분 */
+.rd-sample-flag { margin: 0 0 16px; padding: 10px 12px; border-radius: 12px; background: var(--p-tint); color: var(--p-ink); font-size: 13.5px; line-height: 1.5; }
+.rd-sample-flag b { font-weight: 800; }
+#schedulePage .mine-pill { display: inline-block; margin: 6px 0 0; padding: 2px 10px; border: 1px solid var(--p-line); border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--p-ink2); }
+#schedulePage .mine-pill[hidden] { display: none; }
+/* 만들기 3단계 — 접어 둔 세부 조건 */
+#createTripPage details.style-more > summary .form-label-meta { margin-left: 4px; font-weight: 500; font-size: 13px; color: var(--p-ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#createTripPage details.style-more.has-picks > summary .form-label-meta { color: var(--p-link); font-weight: 600; }
+#createTripPage details.style-more[open] > summary { margin-bottom: 4px !important; }
+/* ‘이 일정, 실제로 쓸 것 같나요?’ — 후기와 따로, 고르기 + 한 줄 의견 */
+#schedulePage .useful .section-sub { margin: 4px 0 12px; font-size: 13.5px; color: var(--p-ink2); }
+.useful-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.useful-opt.useful-opt { min-height: 40px; }
+.useful-form .form-label { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.useful-row { display: flex; gap: 8px; align-items: stretch; }
+.useful-row .form-input { flex: 1 1 auto; min-width: 0; }
+.useful-row .useful-send { flex: 0 0 auto; min-height: 48px; padding: 0 16px; }
+.useful-status:empty { display: none; }
+.useful-done { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--p-tint); font-size: 14px; }
+/* 생성 실패 화면의 의견 남기기 */
+.fail-feedback { width: 100%; max-width: 360px; margin: 14px auto 0; text-align: left; }
+#genLoadingOverlay .fail-feedback .fail-fb-open, .fail-feedback .fail-fb-open { display: block; width: auto; padding: 0 12px; color: rgba(255,255,255,.82); margin: 0 auto; min-height: 44px; background: none; border: 0; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fail-feedback .form-label { color: inherit; }

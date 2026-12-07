@@ -16,7 +16,7 @@ import { checkDay, repairTrip, repairDay, recomputeDay, isFlight, isArrival, jos
 import { RIDE, rideMode, rideOf } from './redesign-ground.js';
 import { localQuery, rankLocal, localMix, langOf, LANG_NAME } from './redesign-local.js';
 import { findCity } from './redesign-cities.js';
-import { costBreakdown as _computeBudgetBreakdown, costUnknown as _costUnknown, costScope, costDuplicates } from './redesign-plan-cost.js';
+import { costBreakdown as _computeBudgetBreakdown, costUnknown as _costUnknown, costScope, costDuplicates, budgetGap } from './redesign-plan-cost.js';
 import { publicLink, shareLink } from './redesign-native.js';
 import { setPendingIntent, peekPendingIntent, clearPendingIntent } from './redesign-auth.js';
 import { api, trackEvent } from './redesign-api-adapter.js';
@@ -24,7 +24,7 @@ import {
   el, $, $$, formatCurrency, showToast,
   getSchedulePlaceName, normalizeScheduleItem,
 } from './redesign-ui.js';
-import { regenerateSchedule, applyBudgetAlternative, budgetAlternativesFor, retryProvider } from './redesign-trip-flow.js';
+import { regenerateSchedule, applyBudgetAlternative, budgetAlternativesFor, retryProvider, ADJUST_KEYS } from './redesign-trip-flow.js';
 import { askConfirm, showCopy } from './redesign-dialog.js';
 
 let appState = null;
@@ -90,6 +90,8 @@ export function initSchedule(state) {
     _pick(e.detail.ai, 'map');
   });
   document.addEventListener('redesign:auth-ready', () => _paintSaveStatus());
+  // 결과 화면 방문 — 일정이 있을 때만, 이름만 센다
+  document.addEventListener('redesign:nav', (e) => { if (e.detail?.page === 'schedule' && appState.generated?.days?.length) trackEvent('schedule_viewed'); });
   // 예약 후보를 바꾸면 계정에 저장된 일정에도 반영한다
   document.addEventListener('redesign:booking-changed', () => _queueSync());
   _initSaveChoice();
@@ -176,6 +178,8 @@ export function renderSchedule() {
   ['#scheduleActions', '#scheduleDayRow', '#scheduleSplit', '#dayChecks', '#saveStatus', '#scheduleToolbar', '#nowNext', '#toolsSection'].forEach(sel => { const n = $(sel); if (n) n.hidden = !hasG; });
   if (!g) {
     const panel = $('#budgetPanel'); if (panel) panel.hidden = true;
+    const glance = $('#budgetGlance'); if (glance) glance.hidden = true;
+    const mine = $('#scheduleMine'); if (mine) mine.hidden = true;
     const sb = $('#sharedBanner'); if (sb) sb.hidden = true;
     if (empty) empty.hidden = false;
     if (timeline) timeline.hidden = true;
@@ -203,6 +207,7 @@ export function renderSchedule() {
     sbText.textContent = g.viewOnly ? '보기 전용으로 공유받은 일정이에요. 보낸 사람만 고칠 수 있어요. ‘일정 저장’으로 내 계정에 보관해 둘 수 있어요.' : sb.dataset.copyText;
   }
   ['#btnEditToggle', '#btnRegen'].forEach(s => { const b = $(s); if (b) b.hidden = !!g.viewOnly; });
+  const mine = $('#scheduleMine'); if (mine) mine.hidden = !!g.sharedView;     // 예시 코스·공유받은 일정과 구분
   if (cta) cta.hidden = false;
   if (review) review.hidden = false;
 
@@ -220,6 +225,7 @@ export function renderSchedule() {
 
   if (g.hideCost) { const panel = $('#budgetPanel'); if (panel) panel.hidden = true; }
   else _renderBudgetPanel(g);
+  _renderBudgetGlance(g);
   _renderNowNext(g);
   _renderDayChips(g);
   _renderAiSummary(g);
@@ -537,6 +543,10 @@ function _renderTimeline(g) {
     }
 
     const flags = check.items[ai] || [];
+    // 항공·기차 카드 — 실시간 조회값이 아니면 시각과 요금이 예시·추정이라는 것을 카드에서 바로 보이게
+    const flightLive = g.flightPriceSource === 'serpapi' || g.sources?.flight === 'serpapi';
+    const exampleRide = a.category === '이동' && a.flightMeta && a.flightMeta.source !== 'excluded'
+      ? (flightLive ? '조회된 항공편 · 바뀔 수 있어요' : rideMode(a) === 'air' ? '예시 항공편 · 시각·요금 추정' : '예시 시간표 · 요금 추정') : '';
     const details = [];
     if (n.address && n.address !== placeName) details.push(el('p', { class: 'sc-addr' }, n.address));
     const mapLink = el('button', { type: 'button', class: 'btn-text sc-map-link', 'aria-label': `${placeName} Google 지도에서 열기`, onclick: (e) => { e.stopPropagation(); _openMap(a); } }, '지도 열기 ↗');
@@ -550,7 +560,7 @@ function _renderTimeline(g) {
     }, [
       el('div', { class: 'sc-when' }, [
         el('span', { class: 'schedule-time' }, n.time || '미정'),
-        n.time ? el('span', { class: 'sc-kind' + (movable ? '' : ' is-fixed') }, movable ? '예상' : '시각 고정') : null,
+        n.time ? el('span', { class: 'sc-kind' + (movable ? '' : ' is-fixed') }, movable ? '예상' : exampleRide && !flightLive ? '예시 시각' : '시각 고정') : null,
         el('span', { class: 'sc-num', 'aria-hidden': 'true' }, String(ai + 1)),
       ]),
       el('div', { class: 'schedule-card-main' }, [
@@ -566,6 +576,7 @@ function _renderTimeline(g) {
           a.visited ? el('span', { class: 'visited-badge' }, '다녀옴') : null,
           a.local === 'local' ? el('span', { class: 'local-badge', title: '현지어로 찾은 동네 장소예요. 대표 관광지 목록에 없어요' }, '동네') : a.local === 'famous' ? el('span', { class: 'famous-badge' }, '유명한 곳') : null,
           a.sample ? el('span', { class: 'sample-badge', title: '실제 검색 결과가 없어 넣은 예시 장소예요' }, '예시 장소') : null,
+          exampleRide ? el('span', { class: 'sample-badge' }, exampleRide) : null,
           a.edited ? el('span', { class: 'edited-badge' }, '직접 수정') : null,
           // 카테고리와 비용은 한 줄에
           costText ? el('span', { class: 'schedule-cost' }, [
@@ -749,6 +760,7 @@ function _renderMapPick(ai) {
 
 let view = 'list';
 function _setView(v) {
+  if (v === 'map' && view !== 'map') trackEvent('map_view_opened');
   view = v;
   const page = $('#schedulePage');
   page?.classList.toggle('view-map', v === 'map');
@@ -818,6 +830,103 @@ function _scopeNote(g, scope) {
     : `${RIDE[scope.ride].label} ${word[st.flight] || '별도'}·숙소 ${word[st.hotel] || '별도'}`;
   const inc = kinds.map(k => ({ flight: RIDE[scope.ride].label, hotel: '숙소' })[k]);
   return [kind, scope.text || (inc.length ? `${inc.join('·')} 포함` : '현지 지출만')].join(' · ');
+}
+
+/** 정확한 원화 — 1,446,200원 → ‘144만 6,200원’, 1,300,000원 → ‘130만 원’.  다른 통화로 보는 중이면 그 통화. */
+function _exactMoney(krw, g) {
+  if (g?.fx?.rate) return _money(krw, g);
+  const n = Math.round(Math.abs(Number(krw) || 0));
+  if (n < 10000) return `${n.toLocaleString('ko-KR')}원`;
+  const man = Math.floor(n / 10000), rest = n % 10000;
+  return rest ? `${man.toLocaleString('ko-KR')}만 ${rest.toLocaleString('ko-KR')}원` : `${man.toLocaleString('ko-KR')}만 원`;
+}
+
+/** 무엇이 들어간 금액인지 — ‘항공·숙소 포함’ · ‘항공 별도 · 숙소 포함’ · ‘현지 지출만’ */
+function _includeText(scope) {
+  const name = { flight: RIDE[scope.ride].label, hotel: '숙소' };
+  const inc = [], exc = [];
+  ['flight', 'hotel'].forEach(k => {
+    const st = scope.status[k];
+    if (st === 'excluded') exc.push(name[k]);
+    else if (st !== 'none') inc.push(name[k]);
+  });
+  return [inc.length ? `${inc.join('·')} 포함` : '', exc.length ? `${exc.join('·')} 별도` : ''].filter(Boolean).join(' · ') || '현지 지출만';
+}
+
+/* 결과 화면 맨 위 — 입력 예산 / 예상 총액 / 차이를 펼치지 않고 바로 본다.
+ * 금액은 모두 일행 전체 기준.  추정 금액과 사용자가 직접 넣은 금액은 나눠 적는다. */
+function _renderBudgetGlance(g) {
+  const box = $('#budgetGlance');
+  if (!box) return;
+  if (!g?.days?.length || g.hideCost) { box.hidden = true; return; }
+  const bd = _computeBudgetBreakdown(g);
+  const gap = budgetGap(g, bd);
+  const scope = costScope(g, bd);
+  box.hidden = false;
+  box.classList.toggle('is-over', gap.over);
+  const m = (v) => _exactMoney(v, g);
+  const live = ['flight', 'hotel'].filter(k => scope.status[k] === 'live').map(k => ({ flight: RIDE[scope.ride].label, hotel: '숙소' })[k]);
+  const diffText = !gap.hasBudget ? '입력 안 함' : gap.diff > 0 ? `${m(gap.diff)} 초과` : gap.diff < 0 ? `${m(-gap.diff)} 남음` : '예산과 같아요';
+  const cell = (k, v, cls, sub) => el('div', { class: 'bgl-cell' + (cls ? ' ' + cls : '') }, [
+    el('dt', {}, k), el('dd', {}, [v, sub ? el('small', {}, sub) : null].filter(Boolean)),
+  ]);
+  const who = gap.people > 1 ? `일행 ${gap.people}명 전체 금액 · 1인당 약 ${m(gap.perPerson)}` : '1명 기준 금액';
+  const kind = gap.edited
+    ? `${live.length ? `${live.join('·')} 조회 요금·추정` : '추정'} ${m(gap.estimated)} + 직접 입력 ${m(gap.confirmed)}`
+    : live.length ? `${live.join('·')}는 조회 당시 요금, 나머지는 추정이에요` : '모두 추정 금액이에요 · 실제 요금은 예약할 때 확인해 주세요';
+  const actions = [];
+  if (gap.over && !g.viewOnly) actions.push(el('button', { type: 'button', class: 'btn btn-primary btn-sm bgl-adjust', onclick: () => _openAdjust() }, '예산에 맞게 조정'));
+  actions.push(el('button', { type: 'button', class: 'btn-text bgl-more', 'aria-controls': 'budgetFold', onclick: () => {
+    const fold = $('#budgetFold'); if (!fold) return;
+    fold.open = true; fold.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  } }, '항목별 금액'));
+  box.replaceChildren(
+    el('h2', { class: 'sr-only', id: 'budgetGlanceH' }, '예산과 예상 총액'),
+    el('dl', { class: 'bgl-rows' }, [
+      cell('입력 예산', gap.hasBudget ? m(gap.budget) : '—'),
+      cell('예상 총액', m(gap.total), 'is-total', bd.unknown ? `미확인 ${bd.unknown}곳 제외` : ''),
+      cell('차이', diffText, gap.over ? 'is-over' : 'is-under'),
+    ]),
+    el('p', { class: 'bgl-scope' }, `${who} · ${_includeText(scope)}`),
+    el('p', { class: 'bgl-kind' }, kind),
+    el('div', { class: 'bgl-actions' }, actions),
+  );
+}
+
+/* ‘예산에 맞게 조정’ — 날짜·인원·도시는 그대로 두고 한 가지만 바꾸는 방법을 보여 준다.
+ * 장소를 다시 고르는 방법은 고정한 장소를 남기고, 적용 전에 바뀌는 범위를 먼저 알린다. */
+function _openAdjust() {
+  const g = appState.generated;
+  if (!g) return;
+  trackEvent('budget_adjust_opened');
+  const bd = _computeBudgetBreakdown(g);
+  let all = [];
+  try { all = budgetAlternativesFor(g, bd.total); } catch (e) { console.warn('[budget] 대안 계산 실패', e); }
+  const limit = all.find(a => a.isLimitChange);
+  const singles = all.filter(a => !a.isLimitChange && a.changes?.length === 1 && ADJUST_KEYS.includes(a.changes[0]) && a.total < bd.total)   // 실제로 줄어드는 것만
+    .sort((a, b) => (b.fits - a.fits) || (a.fits ? b.total - a.total : a.total - b.total));
+  const m = (v) => _exactMoney(v, g);
+  const gap = budgetGap(g, bd);
+  const head = `지금 예상 ${m(gap.total)} · 입력 예산 ${m(gap.budget)} · ${m(gap.diff)} 초과`;
+  const more = all.length > singles.length + (limit ? 1 : 0) ? () => _openAltSheet(all, g, 0, all.find(a => a.fits && !a.isLimitChange) || all[0]) : null;
+  if (!singles.length) {
+    // 한 항목만 바꾸는 방법이 없으면 — 조건(기간·도시·포함 항목)을 확인하고 다시 만드는 대안으로 넘긴다.
+    // 일정을 바꾸지 않는 ‘예산 한도 변경’을 먼저 골라 두고, 다른 방법은 사용자가 직접 고른다.
+    const bp = g.budgetPlan || {};
+    const why = bp.hotelType === 'hostel' && bp.level === '낮음'
+      ? '이미 가장 저렴한 숙소(호스텔)와 아껴 쓰는 지출 기준으로 만든 일정이라, 날짜·인원을 그대로 두고 한 가지만 바꿔 줄일 항목이 없어요.'
+      : '날짜·인원을 그대로 두고 한 가지만 바꿔서는 줄일 항목이 없어요.';
+    _openAltSheet(all.length ? all : (limit ? [limit] : []), g, 0, limit || all[0], {
+      title: '예산에 맞게 조정',
+      lead: `${head}. ${why} 아래 방법은 기간·도시·포함 항목을 바꿔 일정을 다시 만들어요. 고르면 바뀌는 금액을 먼저 보여 드려요.`,
+    });
+    return;
+  }
+  _openAltSheet([...singles, ...(limit ? [limit] : [])], g, singles.length, singles.find(a => a.fits) || singles[0], {
+    title: '예산에 맞게 조정',
+    lead: `${head}. 날짜·인원·고정한 장소는 그대로 두고 한 가지만 바꿔요.`,
+    more,
+  });
 }
 
 function _renderBudgetPanel(g) {
@@ -909,9 +1018,10 @@ function _renderBudgetPanel(g) {
 }
 
 /** 예산 대안 창 — 고르면 항목별로 바뀌는 금액을 보여 주고, 적용 결과도 같은 창에서 알린다. */
-function _openAltSheet(list, g, planCount, preferred) {
+function _openAltSheet(list, g, planCount, preferred, opts = {}) {
   void planCount;
-  const sh = _bottomSheet('altSheet', '예산 대안');
+  const title = opts.title || '예산 대안';
+  const sh = _bottomSheet('altSheet', title);
   const body = sh.querySelector('.sheet-body'), foot = sh.querySelector('.alt-foot');
   const plans = list.filter(a => !a.isLimitChange);
   const limit = list.find(a => a.isLimitChange);
@@ -972,15 +1082,16 @@ function _openAltSheet(list, g, planCount, preferred) {
         el('strong', {}, a.isLimitChange ? m(a.apply.budget * 10000) : m(a.total)),
       ]),
       el('button', { type: 'button', class: 'btn btn-primary btn-block alt-confirm', disabled: busy || null, 'aria-busy': busy ? 'true' : null, onclick: () => apply(a) },
-        busy ? '적용하는 중…' : a.isLimitChange ? '예산 한도 바꾸기' : '이 조합 적용'),
+        busy ? '적용하는 중…' : a.isLimitChange ? '예산 한도 바꾸기' : a.key === 'combo' ? '이 조합 적용' : '적용하기'),
     );
   };
   const paint = () => {
-    sh._title('예산 대안');
-    body.replaceChildren(
-      el('p', { class: 'alt-sheet-lead' }, `입력 예산 ${m(budget)}에 맞추는 방법이에요.`),
-      el('div', { class: 'alt-opts', role: 'radiogroup', 'aria-label': '예산 대안' }, ordered.map(row)),
-    );
+    sh._title(title);
+    body.replaceChildren(...[
+      el('p', { class: 'alt-sheet-lead' }, opts.lead || `입력 예산 ${m(budget)}에 맞추는 방법이에요.`),
+      el('div', { class: 'alt-opts', role: 'radiogroup', 'aria-label': title }, ordered.map(row)),
+      opts.more ? el('button', { type: 'button', class: 'btn-text alt-more', onclick: () => { sh._close(); setTimeout(opts.more, 260); } }, '기간·도시를 바꾸는 방법까지 보기') : null,
+    ].filter(Boolean));
     paintFoot(false);
   };
 
@@ -992,10 +1103,11 @@ function _openAltSheet(list, g, planCount, preferred) {
     body.replaceChildren(...[
       el('p', { class: 'alt-sheet-lead' }, `‘${(a.changeLabels?.length ? a.changeLabels : [a.label]).join(' + ')}’ 적용을 마쳤어요.`),
       el('dl', { class: 'alt-cmp-rows alt-result' }, [
-        r.predicted ? el('div', { class: 'alt-cmp-row' }, [el('dt', {}, '적용 전 예상'), el('dd', {}, mm(r.predicted.total))]) : null,
+        a.before?.total ? el('div', { class: 'alt-cmp-row' }, [el('dt', {}, '적용 전 총액'), el('dd', {}, mm(a.before.total))]) : null,
+        r.predicted ? el('div', { class: 'alt-cmp-row' }, [el('dt', {}, '미리 본 예상'), el('dd', {}, mm(r.predicted.total))]) : null,
         el('div', { class: 'alt-cmp-row is-total' }, [el('dt', {}, '적용 뒤 총액'), el('dd', {}, el('b', {}, mm(r.total)))]),
         el('div', { class: 'alt-cmp-row' }, [el('dt', {}, '범위'), el('dd', {}, r.scope.text || `${RIDE[r.scope.ride].label}·숙소 포함`)]),
-        el('div', { class: 'alt-cmp-row' }, [el('dt', {}, over > 0 ? '예산 초과' : '남는 금액'), el('dd', {}, mm(Math.abs(over)))]),
+        el('div', { class: 'alt-cmp-row' + (over > 0 ? ' is-over' : '') }, [el('dt', {}, over > 0 ? '아직 예산 초과' : '남는 금액'), el('dd', {}, mm(Math.abs(over)))]),
       ].filter(Boolean)),
       r.predicted ? el('p', { class: 'alt-cmp-note' }, r.same ? '적용 전 예상과 같은 금액이에요.' : `예상보다 ${mm(Math.abs(r.diff))} ${r.diff > 0 ? '많아요' : '적어요'}.`) : null,
       r.reasons?.length ? el('ul', { class: 'dc-list' }, r.reasons.map(x => el('li', { class: 'dc-check' }, `${x.label} ${x.diff > 0 ? '+' : '−'}${mm(Math.abs(x.diff))} — ${x.text}`))) : null,
@@ -1034,6 +1146,7 @@ function _openAltSheet(list, g, planCount, preferred) {
     try { r = await applyBudgetAlternative(a); } catch (e) { r = { ok: false, code: 'failed', retryable: true }; console.warn('[budget] 대안 적용 실패', e); }
     sh._busy = false;
     if (!r.ok) { renderSchedule(); failed(a, r); trackEvent('alt_apply_fail'); return; }
+    trackEvent(opts.title ? 'budget_adjust_applied' : 'budget_alt_applied');
     _persist(); renderSchedule(); done(a, r);
   }
   paint();
@@ -1580,6 +1693,7 @@ function _bindDnd(card) {
 
 /* ============ Google Maps deep link ============ */
 function _openMap(a) {
+  trackEvent('map_place_opened');
   const q = a.googleMapsQuery || `${a.name} ${appState.generated?.city || ''}`;
   const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
   window.open(url, '_blank', 'noopener,noreferrer');
