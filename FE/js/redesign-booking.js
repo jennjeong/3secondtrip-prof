@@ -14,6 +14,7 @@
 import { trackEvent } from './redesign-api-adapter.js';
 import { el, $, formatCurrency, showToast } from './redesign-ui.js';
 import { RIDE, rideOf } from './redesign-ground.js';
+import { affiliateOffersFor } from './redesign-affiliate.js';
 
 const CATS = {
   flight:     { label: '항공',     order: 1 },
@@ -179,7 +180,7 @@ function _buildItems(g) {
     const fm = ground.flightMeta;
     out.push({ id: 'flt-pick', cat: 'flight', name: `${fm.from} ⇄ ${fm.to} 왕복 ${fm.line}`,
       desc: `1인 편도 약 ${(fm.farePerPerson || 0).toLocaleString('ko-KR')}원 · 시간표·좌석은 예매할 때 확인`,
-      price: actualFlightPrice, required: true, sub: '★ 일정 선택 기준', estimated: true, url: _transitUrl(fm, g) });
+      price: actualFlightPrice, required: true, sub: '★ 일정 선택 기준', estimated: true, url: _transitUrl(fm, g), link: 'route' });
   }
   const flightOptions = [];
   const flightUrl = _googleFlightsUrl(g);
@@ -202,14 +203,14 @@ function _buildItems(g) {
       desc: userDesc.join(' · ') || '추천 항공편',
       price: actualFlightPrice, required: true, sub: '★ 일정 선택 기준',
       estimated: g.flightPriceSource !== 'serpapi', live: g.flightPriceSource === 'serpapi',
-      liveFailed: !!g.flightLiveFailed, url: flightUrl,
+      liveFailed: !!g.flightLiveFailed, url: flightUrl, link: 'flightSearch',
     });
   }
   // 2) 가격대 별 대안 3개 (저가/중간/대형)
   const altOptions = [
-    { id:'flt-low',  name:'저가 항공 옵션', mult: 0.55, desc:'LCC · 가벼운 짐 위주' },
-    { id:'flt-mid',  name:'중급 옵션',     mult: 0.85, desc:'중간 등급 · 위탁 수하물 포함' },
-    { id:'flt-high', name:'프리미엄 옵션', mult: 1.30, desc:'대형 항공사 · 풀 서비스' },
+    { id:'flt-low',  name:'저가 항공 예시', mult: 0.55, desc:'LCC 기준 추정' },
+    { id:'flt-mid',  name:'중간 가격대 예시',     mult: 0.85, desc:'중간 가격대 추정' },
+    { id:'flt-high', name:'대형 항공사 예시', mult: 1.30, desc:'대형 항공사 기준 추정' },
   ];
   // 기준 가격 = 실제 가격이 있으면 그것, 없으면 LCC 320k / FSC 580k
   const baseRef = actualFlightPrice || (flight.classType === 'lcc' ? 320000 : 580000);
@@ -218,7 +219,7 @@ function _buildItems(g) {
     flightOptions.push({
       id: opt.id, cat: 'flight',
       name: `${originLabel} ⇄ ${city} 왕복 (${opt.name})`,
-      desc: opt.desc, price: p, required: false, estimated: true, liveFailed: !!g.flightLiveFailed, url: flightUrl,
+      desc: opt.desc, price: p, required: false, estimated: true, liveFailed: !!g.flightLiveFailed, url: flightUrl, link: 'flightSearch', tier: opt.name.replace(' 예시', ''),
     });
   });
   // 예산 필터 — flightBudgetCap 초과 항목은 숨김 (단, 사용자 선택은 유지)
@@ -284,13 +285,13 @@ function _buildItems(g) {
     perNight: userPerNight, nights, hotelPref,
     required: true, sub: '★ 일정 선택 기준',
     estimated: g.hotelPriceSource !== 'serpapi', live: g.hotelPriceSource === 'serpapi',
-    liveFailed: !!g.hotelLiveFailed, url: _hotelUrl(g, userHotelName),
+    liveFailed: !!g.hotelLiveFailed, url: _hotelUrl(g, userHotelName), link: 'hotelSearch',
   });
   // 2) 가격대별 대안 (저렴·중간·고급)
   const altHotels = [
-    { id:'htl-low',  name:`${city} 이코노미 호텔`,    perNight: Math.max(40000,  Math.round(userPerNight * 0.40 / 10000) * 10000), desc:'2~3성급 · 기본 편의시설' },
-    { id:'htl-mid',  name:`${city} 중급 호텔`,      perNight: Math.max(80000,  Math.round(userPerNight * 0.70 / 10000) * 10000), desc:'3~4성급 · 조식 포함' },
-    { id:'htl-high', name:`${city} 프리미엄 호텔`,  perNight: Math.max(220000, Math.round(userPerNight * 1.40 / 10000) * 10000), desc:'4~5성급 · 풀 서비스' },
+    { id:'htl-low',  name:`${city} 이코노미급 숙소 (가격대 예시)`,    perNight: Math.max(40000,  Math.round(userPerNight * 0.40 / 10000) * 10000), desc:'2~3성급 기준 추정' },
+    { id:'htl-mid',  name:`${city} 중급 숙소 (가격대 예시)`,      perNight: Math.max(80000,  Math.round(userPerNight * 0.70 / 10000) * 10000), desc:'3~4성급 기준 추정' },
+    { id:'htl-high', name:`${city} 고급 숙소 (가격대 예시)`,  perNight: Math.max(220000, Math.round(userPerNight * 1.40 / 10000) * 10000), desc:'4~5성급 기준 추정' },
   ];
   altHotels.forEach(h => {
     hotelOptions.push({
@@ -298,7 +299,7 @@ function _buildItems(g) {
       desc: `${nights}박 · 1박 ${h.perNight.toLocaleString('ko-KR')}원 · ${h.desc}`,
       price: h.perNight * nights,
       perNight: h.perNight, nights,
-      required: false, estimated: true, url: _hotelUrl(g, h.name),
+      required: false, estimated: true, url: _hotelUrl(g, h.name), link: 'hotelSearch', tier: h.name.replace(`${city} `, '').replace(' (가격대 예시)', ''),
     });
   });
 
@@ -311,11 +312,11 @@ function _buildItems(g) {
 
   // AIRPORT — arrival + departure
   if (ground) {
-    out.push({ id:'ap-in',  cat:'airport', name: `${ground.flightMeta.to} → 숙소 이동`, desc:'택시 어림', price: 10000, estimated: true, url: _googleMapsUrl(`${ground.flightMeta.to} 택시`) });
-    out.push({ id:'ap-out', cat:'airport', name: `숙소 → ${ground.flightMeta.to} 이동`, desc:'택시 어림', price: 10000, estimated: true, url: _googleMapsUrl(`${ground.flightMeta.to} 택시`) });
+    out.push({ id:'ap-in',  cat:'airport', name: `${ground.flightMeta.to} → 숙소 이동`, desc:'택시 어림', price: 10000, estimated: true, link: 'map', url: _googleMapsUrl(`${ground.flightMeta.to} 택시`) });
+    out.push({ id:'ap-out', cat:'airport', name: `숙소 → ${ground.flightMeta.to} 이동`, desc:'택시 어림', price: 10000, estimated: true, link: 'map', url: _googleMapsUrl(`${ground.flightMeta.to} 택시`) });
   } else {
-  out.push({ id:'ap-in',  cat:'airport', name: `${city} 공항 → 호텔 이동`, desc:'프라이빗 픽업', price: 38000, estimated: true, url: _googleMapsUrl(`${city} 공항 픽업`) });
-  out.push({ id:'ap-out', cat:'airport', name: `호텔 → ${city} 공항 이동`, desc:'프라이빗 샌딩', price: 38000, estimated: true, url: _googleMapsUrl(`${city} 공항 샌딩`) });
+  out.push({ id:'ap-in',  cat:'airport', name: `${city} 공항 → 호텔 이동`, desc:'프라이빗 픽업', price: 38000, estimated: true, link: 'map', url: _googleMapsUrl(`${city} 공항 픽업`) });
+  out.push({ id:'ap-out', cat:'airport', name: `호텔 → ${city} 공항 이동`, desc:'프라이빗 샌딩', price: 38000, estimated: true, link: 'map', url: _googleMapsUrl(`${city} 공항 샌딩`) });
   }
 
   // RESTAURANT / ACTIVITY — only required-reservation items
@@ -323,20 +324,56 @@ function _buildItems(g) {
     d.activities.forEach((a, ai) => {
       const cat = a.category;
       if (cat === '식사' && _needsRes(a)) {
-        out.push({ id:`r-${di}-${ai}`, cat:'restaurant', name: a.name, desc:`${di+1}일차 · ${a.time||''}`, price: a.cost || 35000, required:true, estimated: !a.cost, url: _googleMapsUrl(`${a.name} ${city}`) });
+        out.push({ id:`r-${di}-${ai}`, cat:'restaurant', name: a.name, desc:`${di+1}일차 · ${a.time||''}`, price: a.cost || 35000, required:true, estimated: !a.cost, link: 'map', url: _googleMapsUrl(`${a.name} ${city}`) });
       } else if (cat === '액티비티' && _needsRes(a)) {
-        out.push({ id:`a-${di}-${ai}`, cat:'activity', name: a.name, desc:`${di+1}일차 · ${a.time||''}`, price: a.cost || 50000, required:true, estimated: !a.cost, url: _googleMapsUrl(`${a.name} ${city}`) });
+        out.push({ id:`a-${di}-${ai}`, cat:'activity', name: a.name, desc:`${di+1}일차 · ${a.time||''}`, price: a.cost || 50000, required:true, estimated: !a.cost, link: 'map', url: _googleMapsUrl(`${a.name} ${city}`) });
       } else if (cat === '관광' || cat === '카페' || cat === '쇼핑') {
         // Extra options — exclude hotel/flight, include transport when relevant
         if (di === 0 && ai === 1) {
-          out.push({ id:`t-${di}-${ai}`, cat:'transport', name:`교통패스 (${city} 1일권)`, desc:'대중교통', price: 8000, estimated: true, url: _googleMapsUrl(`${city} 교통패스`) });
+          out.push({ id:`t-${di}-${ai}`, cat:'transport', name:`교통패스 (${city} 1일권)`, desc:'대중교통', price: 8000, estimated: true, link: 'map', url: _googleMapsUrl(`${city} 교통패스`) });
         }
       }
     });
   });
 
-  out.sort((a, b) => (CATS[a.cat]?.order || 99) - (CATS[b.cat]?.order || 99));
+  // 제휴 상품 실험 — 설정이 없으면 아무것도 넣지 않는다.
+  affiliateOffersFor(g).forEach(o => out.push({
+    id: `aff-${o.id}`, cat: o.kind === 'transport' ? 'transport' : 'activity', name: o.title,
+    desc: `${o.partner} 상품 · 가격과 남은 수량은 판매처에서 확인`, price: 0, noPrice: true,
+    url: o.url, link: 'product', affiliate: true, partner: o.partner,
+  }));
+
+  const merged = mergeSameLinks(out);
+  merged.sort((a, b) => (CATS[a.cat]?.order || 99) - (CATS[b.cat]?.order || 99));
+  return merged;
+}
+
+/** 같은 종류에서 같은 검색 주소로 가는 후보는 하나로 합친다(서로 다른 상품처럼 보이지 않게).
+ *  남는 것은 일정 선택 기준(★) 후보, 없으면 첫 후보. 가격대 예시는 설명에 남긴다. */
+export function mergeSameLinks(list) {
+  const groups = new Map();
+  const keyOf = (it) => (it.url && it.link !== 'product' ? `${it.cat}|${it.url}` : null);
+  list.forEach(it => { const k = keyOf(it); if (k) groups.set(k, [...(groups.get(k) || []), it]); });
+  const out = [];
+  list.forEach(it => {
+    const k = keyOf(it);
+    const group = k ? groups.get(k) : null;
+    if (!group || group.length < 2) { out.push(it); return; }
+    if (group[0] !== it) return;                       // 묶음의 첫 자리에서 한 번만 넣는다
+    const head = group.find(x => x.required) || group[0];
+    const tiers = group.filter(x => x !== head && x.tier).map(x => `${x.tier} 약 ${formatCurrency(x.price, 'KRW')}`);
+    const what = it.cat === 'flight' ? '항공권' : it.cat === 'hotel' ? '숙소' : '후보';
+    out.push({
+      ...head, mergedCount: group.length,
+      desc: [head.desc, tiers.length ? `가격대 예시(추정): ${tiers.join(' · ')}` : '', `${what} 후보 ${group.length}개가 같은 검색 페이지로 연결돼 하나로 묶었어요`].filter(Boolean).join(' · '),
+    });
+  });
   return out;
+}
+
+/** 버튼 이름 — 실제로 열리는 곳에 맞춘다. 특정 상품 상세일 때만 ‘예약처에서 확인’. */
+export function linkLabel(it) {
+  return ({ flightSearch: '항공권 검색', hotelSearch: '숙소 검색', route: '길찾기', map: '지도에서 찾기', product: '예약처에서 확인' })[it.link] || '검색 결과 보기';
 }
 
 function _needsRes(a) {
@@ -403,28 +440,33 @@ function _rowEl(it) {
       _paintFoot();
     },
   });
-  const label = el('label', { class: 'book-check-label', for: cbId }, [
-    cb,
-    el('span', { class: 'sr-only' }, `${it.name} 후보로 선택, ${_priceKind(it)} ${formatCurrency(it.price, 'KRW')}`),
-  ]);
+  // 가격을 모르는 제휴 상품은 합계에 넣지 않는다 — 고르기·예약 완료 표시 없이 링크만 둔다.
+  const label = it.noPrice ? el('span', { class: 'book-check-label', ariaHidden: 'true' })
+    : el('label', { class: 'book-check-label', for: cbId }, [
+      cb,
+      el('span', { class: 'sr-only' }, `${it.name} 후보로 선택, ${_priceKind(it)} ${formatCurrency(it.price, 'KRW')}`),
+    ]);
 
   const badge = st ? el('span', { class: 'book-badge' + (st.status === 'booked' ? ' is-booked' : '') },
     st.status === 'booked' ? '예약했다고 표시함' : '후보 저장됨') : null;
 
+  const sponsored = !!it.affiliate || (it.url || '').includes('aid=');
+  const linkText = linkLabel(it);
   const actions = el('div', { class: 'book-actions' }, [
     it.url ? el('a', {
       class: 'book-link', href: it.url, target: '_blank',
-      rel: it.url.includes('aid=') ? 'noopener noreferrer sponsored' : 'noopener noreferrer',
-      ariaLabel: `${it.name} 예약 사이트 새 창으로 열기`,
-      onclick: () => trackEvent('booking_link_clicked'),
-    }, '예약 사이트 열기 ↗') : el('span', { class: 'book-desc' }, '연결된 예약처 없음'),
-    el('button', {
+      rel: sponsored ? 'noopener noreferrer sponsored' : 'noopener noreferrer',
+      ariaLabel: `${it.name} ${linkText}, 새 창${sponsored ? ', 제휴 링크' : ''}`,
+      onclick: () => trackEvent(sponsored ? 'affiliate_link_clicked' : 'booking_link_clicked'),
+    }, `${linkText} ↗`) : el('span', { class: 'book-desc' }, '연결된 예약처 없음'),
+    sponsored ? el('span', { class: 'book-aff' }, '제휴 링크 · 이 링크로 구매하면 3초 여행이 수수료를 받을 수 있어요') : null,
+    it.noPrice ? null : el('button', {
       type: 'button', class: 'book-mark' + (st?.status === 'booked' ? ' is-on' : ''),
       ariaPressed: String(st?.status === 'booked'),
       ariaLabel: st?.status === 'booked' ? `${it.name} 예약 완료 표시 취소` : `${it.name} 외부에서 예약을 마쳤다고 표시`,
       onclick: () => _toggleBooked(it),
     }, st?.status === 'booked' ? '예약 완료 취소' : '예약 완료로 표시'),
-  ]);
+  ].filter(Boolean));
 
   const refBox = st?.status === 'booked' ? el('div', { class: 'book-ref' }, [
     el('label', { for: `ref-${it.id}` }, '예약번호 (선택)'),
@@ -440,7 +482,8 @@ function _rowEl(it) {
     el('div', { class: 'book-info' }, [
       el('div', { class: 'book-head' }, [
         el('div', { class: 'book-name' }, [it.name, badge ? ' ' : null, badge].filter(Boolean)),
-        el('div', { class: 'book-price' }, [formatCurrency(it.price, 'KRW'), el('div', { class: 'book-estimate' }, _priceKind(it))]),
+        it.noPrice ? el('div', { class: 'book-price' }, el('div', { class: 'book-estimate' }, '가격은 판매처에서 확인'))
+          : el('div', { class: 'book-price' }, [formatCurrency(it.price, 'KRW'), el('div', { class: 'book-estimate' }, _priceKind(it))]),
       ]),
       it.desc ? el('div', { class: 'book-desc' }, it.desc) : null,
       actions,

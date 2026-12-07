@@ -24,7 +24,15 @@ EventName = Literal[
     "gen_time_under10", "gen_time_10to30", "gen_time_over30",
     "gen_price_live", "gen_price_estimated", "gen_places_fallback",
     "api_fail_places", "api_fail_flights", "api_fail_hotels",
-    "trip_save_fail", "trip_share_fail",
+    "trip_save_fail", "trip_share_fail", "gen_time_conflict_left",
+    # 결과 화면 — 방문·지도·예산 조정
+    "schedule_viewed", "map_view_opened", "map_place_opened", "map_route_opened", "map_load_fail",
+    "budget_adjust_opened", "budget_adjust_applied", "budget_alt_applied", "alt_apply_fail",
+    # 체험·피드백 — 고른 값의 종류만(의견 원문은 넣지 않는다)
+    "sample_trip_opened", "sample_trip_customize",
+    "useful_yes", "useful_maybe", "useful_no", "feedback_submitted", "fail_feedback_submitted",
+    # 제휴 링크 클릭 — 구매·정산이 아니라 클릭 수만
+    "affiliate_link_clicked",
 ]
 _limit = RateLimiter(per_ip=60, total=1200)
 

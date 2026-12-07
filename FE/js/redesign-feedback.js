@@ -4,8 +4,8 @@
  *  - 쓰는 중인 내용은 초안으로 이 기기에 남기고, 전송에 실패해도 지우지 않는다.
  */
 
-import { api } from './redesign-api-adapter.js';
-import { $, showToast, setActiveByData } from './redesign-ui.js';
+import { api, trackEvent } from './redesign-api-adapter.js';
+import { $, el, showToast, setActiveByData } from './redesign-ui.js';
 
 const LOCAL_KEY = 'tst_feedback_log_v1';
 const DRAFT_KEY = 'tst_feedback_draft_v1';
@@ -17,7 +17,10 @@ let shot = null;          // { b64, mime, size, url }
 let draftTimer = null;
 let sending = false;
 
-export function initFeedback() {
+let appState = null;
+export function initFeedback(state) {
+  appState = state || null;
+  document.addEventListener('redesign:schedule-changed', _paintUseful);
   $('#feedbackTypes')?.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-fb-type]');
     if (!b) return;
@@ -154,4 +157,117 @@ async function _submit() {
     sending = false;
     if (btn) { btn.disabled = false; btn.textContent = '전송'; }
   }
+}
+
+
+/* ============ 짧은 사용 의향 질문 ============
+ * 결과 화면: ‘이 일정, 실제로 쓸 것 같나요?’ — 고르기(필수) + 한 줄 의견(선택).
+ * 일정 생성 실패 화면: 무엇을 하려 했는지 한 줄(선택)과 함께 보낸다.
+ * 기존 피드백 창구(/feedback, 종류 ‘일정 추천 개선’)를 그대로 쓴다.
+ * 분석 이벤트에는 고른 값의 종류만 남기고, 의견 원문이나 일정 내용은 넣지 않는다. */
+export const USEFUL_CHOICES = [
+  { key: 'yes', label: '쓸 것 같아요' },
+  { key: 'maybe', label: '조금 고치면 쓸 것 같아요' },
+  { key: 'no', label: '안 쓸 것 같아요' },
+];
+const USEFUL_KEY = 'tst_useful_sent_v1';
+
+function _tripKey(g) { return g ? String(g.savedScheduleId || g.createdAt || `${g.city}|${g.days?.[0]?.date || ''}`) : ''; }
+function _sentFor(key) { try { return JSON.parse(localStorage.getItem(USEFUL_KEY) || '{}')[key] || null; } catch (_) { return null; } }
+function _markSent(key, choice) {
+  try {
+    const m = JSON.parse(localStorage.getItem(USEFUL_KEY) || '{}');
+    m[key] = choice;
+    const keys = Object.keys(m); if (keys.length > 40) delete m[keys[0]];
+    localStorage.setItem(USEFUL_KEY, JSON.stringify(m));
+  } catch (_) {}
+}
+
+/** 실제로 보내는 내용 — 서버의 피드백 형식. 제목에는 도시·기간만 붙여 운영자가 구분할 수 있게 한다. */
+export function usefulPayload({ choice, note = '', where = '', context = 'result' }) {
+  const c = USEFUL_CHOICES.find(x => x.key === choice);
+  const line = String(note || '').trim().slice(0, 200);
+  if (context === 'fail') {
+    return { feedback_type: 'schedule', title: `일정 생성 실패 의견${where ? ` · ${where}` : ''}`.slice(0, 255), content: line || '(의견 없이 실패만 알림)' };
+  }
+  return { feedback_type: 'schedule', title: `일정 사용 의향: ${c?.label || '-'}${where ? ` · ${where}` : ''}`.slice(0, 255), content: [c?.label || '-', line].filter(Boolean).join('\n') };
+}
+
+function _where(g) {
+  if (!g?.days?.length) return '';
+  return `${g.city || ''} ${g.days.length <= 1 ? '당일치기' : `${g.days.length - 1}박 ${g.days.length}일`}`.trim();
+}
+
+async function _sendUseful(payload) {
+  const res = await api.saveFeedback(payload);
+  if (!res) throw Object.assign(new Error('unavailable'), { status: 503 });
+  return res;
+}
+
+/** 고르기 + 한 줄 의견 + 보내기.  onSent(choice) 는 보낸 뒤 화면을 바꿀 때 쓴다. */
+function _usefulForm({ context, where, onSent }) {
+  let choice = null;
+  const uid = `uf${context}`;
+  const status = el('p', { class: 'form-hint useful-status', role: 'status', 'aria-live': 'polite' });
+  const opts = context === 'fail' ? null : el('div', { class: 'useful-opts', role: 'radiogroup', 'aria-labelledby': 'usefulH' },
+    USEFUL_CHOICES.map(c => el('button', {
+      type: 'button', role: 'radio', 'aria-checked': 'false', class: 'chip useful-opt', dataset: { useful: c.key },
+      onclick: (e) => {
+        choice = c.key;
+        opts.querySelectorAll('.useful-opt').forEach(b => { const on = b === e.currentTarget; b.classList.toggle('is-active', on); b.setAttribute('aria-checked', String(on)); });
+        status.textContent = '';
+      },
+    }, c.label)));
+  const input = el('input', { class: 'form-input', id: `${uid}Note`, type: 'text', maxLength: 200, autocomplete: 'off',
+    placeholder: context === 'fail' ? '예: 오사카 3박 4일, 아이와 함께' : '예: 이동이 너무 많아요' });
+  const send = el('button', { type: 'button', class: 'btn btn-primary btn-sm useful-send' }, '보내기');
+  send.addEventListener('click', async () => {
+    if (context !== 'fail' && !choice) { status.textContent = '먼저 하나를 골라 주세요.'; opts.querySelector('.useful-opt')?.focus(); return; }
+    send.disabled = true; send.textContent = '보내는 중…';
+    try {
+      await _sendUseful(usefulPayload({ choice, note: input.value, where, context }));
+      trackEvent(context === 'fail' ? 'fail_feedback_submitted' : `useful_${choice}`);
+      trackEvent('feedback_submitted');
+      onSent?.(choice);
+    } catch (e) {
+      status.textContent = e?.status === 429 ? '잠시 뒤 다시 보내 주세요. 쓴 내용은 그대로 있어요.' : '보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 쓴 내용은 그대로 있어요.';
+      send.disabled = false; send.textContent = '보내기';
+    }
+  });
+  return el('div', { class: 'useful-form' }, [
+    opts,
+    el('label', { class: 'form-label', htmlFor: `${uid}Note` }, [context === 'fail' ? '어떤 일정을 만들려고 했나요? ' : '한 줄 의견 ', el('span', { class: 'form-label-meta' }, '선택')]),
+    el('div', { class: 'useful-row' }, [input, send]),
+    status,
+  ].filter(Boolean));
+}
+
+function _paintUseful() {
+  const sec = $('#usefulSection'), body = $('#usefulBody');
+  if (!sec || !body) return;
+  const g = appState?.generated;
+  const show = !!g?.days?.length && !g.sharedView;
+  sec.hidden = !show;
+  if (!show) return;
+  const key = _tripKey(g);
+  if (body.dataset.key === key) return;          // 같은 일정이면 다시 그리지 않는다(쓰던 내용 유지)
+  body.dataset.key = key;
+  const done = (choice) => body.replaceChildren(el('p', { class: 'useful-done', role: 'status' },
+    `보냈어요 — ‘${USEFUL_CHOICES.find(x => x.key === choice)?.label || ''}’. 의견 고마워요!`));
+  const sent = _sentFor(key);
+  if (sent) { done(sent); return; }
+  body.replaceChildren(_usefulForm({ context: 'result', where: _where(g), onSent: (c) => { _markSent(key, c); done(c); } }));
+}
+
+/** 일정 생성 실패 화면에 붙이는 의견 남기기(접혀 있다가 누르면 열림). */
+export function failFeedbackBlock(where = '') {
+  const box = el('div', { class: 'fail-feedback' });
+  const open = el('button', { type: 'button', class: 'fail-fb-open', 'aria-expanded': 'false' }, '의견 남기기');
+  open.addEventListener('click', () => {
+    open.setAttribute('aria-expanded', 'true'); open.hidden = true;
+    box.append(_usefulForm({ context: 'fail', where, onSent: () => box.replaceChildren(el('p', { class: 'useful-done', role: 'status' }, '보냈어요. 알려 주셔서 고마워요!')) }));
+    box.querySelector('input')?.focus();
+  });
+  box.append(open);
+  return box;
 }

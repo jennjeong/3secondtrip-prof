@@ -22,14 +22,14 @@ const won = (v) => Math.round(Number(v) || 0);
 
 /** 일정 전체의 항목별 비용. */
 export function costBreakdown(g) {
-  const bd = { flight: 0, hotel: 0, food: 0, entry: 0, shopping: 0, transport: 0, nights: 0, unknown: 0, edited: 0 };
+  const bd = { flight: 0, hotel: 0, food: 0, entry: 0, shopping: 0, transport: 0, nights: 0, unknown: 0, edited: 0, confirmed: 0 };
   (g?.days || []).forEach(d => {
     bd.transport += won(d.localTransport);
     (d.activities || []).forEach(a => {
       if (a.excludedFromBudget) return;
       if (costUnknown(a)) { bd.unknown += 1; return; }
       const c = won(a.cost);
-      if (a.costEdited) bd.edited += 1;
+      if (a.costEdited) { bd.edited += 1; bd.confirmed += c; }      // 사용자가 직접 넣은 금액 — 추정과 따로 센다
       if (a.category === '이동' && a.flightMeta) bd.flight += c;        // 가는 편 + 오는 편 = 왕복
       else if (a.category === '숙박') { bd.hotel += c; if (c > 0) bd.nights += 1; }   // 1박 요금은 '복귀(1박)' 한 곳에만
       else if (CAT(a) === '식사' || CAT(a) === '카페') bd.food += c;
@@ -40,6 +40,24 @@ export function costBreakdown(g) {
   bd.hotelPerNight = bd.nights ? Math.round(bd.hotel / bd.nights) : 0;
   bd.total = COMPONENTS.reduce((n, [k]) => n + bd[k], 0);
   return bd;
+}
+
+/** 입력 예산과 예상 총액의 차이 — 결과 화면 맨 위 요약에 쓴다.
+ *  금액은 모두 일행 전체 기준(원).  perPerson 은 인원이 2명 이상일 때만 나눈 참고값.
+ *  confirmed: 사용자가 직접 입력한 금액 합계, estimated: 나머지(추정). */
+export function budgetGap(g, bd = costBreakdown(g)) {
+  const budget = won(g?.budget);
+  const total = won(bd.total);
+  const people = Math.max(1, Number(g?.people) || 1);
+  const confirmed = Math.min(total, won(bd.confirmed));
+  return {
+    budget, total, people,
+    diff: total - budget,                 // + 면 초과, − 면 남음
+    over: budget > 0 && total > budget,
+    hasBudget: budget > 0,
+    perPerson: people > 1 ? Math.round(total / people) : total,
+    confirmed, estimated: total - confirmed, edited: bd.edited || 0,
+  };
 }
 
 /** 무엇이 들어 있고 빠졌는지 — 금액 옆에 범위를 적을 때 쓴다. */

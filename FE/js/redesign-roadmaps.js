@@ -7,8 +7,8 @@
 
 import { navigate, getCurrent } from './redesign-navigation.js';
 import { el, $, $$, setActiveByData, showToast } from './redesign-ui.js';
-import { API_URL, api } from './redesign-api-adapter.js';
-import { searchCities } from './redesign-cities.js';
+import { API_URL, api, trackEvent } from './redesign-api-adapter.js';
+import { searchCities, findCity } from './redesign-cities.js';
 import { prepare, prepareQuery, matchKey, sameText } from './redesign-search.js';
 import { sampleCourseFor } from './redesign-course-samples.js';
 import { publicLink, publicPath, shareLink } from './redesign-native.js';
@@ -193,7 +193,13 @@ export function initRoadmaps(state) {
   $('#useRoadmapBtn')?.addEventListener('click', () => {
     const m = window.__redesign?.__currentRoadmap;
     if (!m) { navigate('create-trip'); return; }
+    if (m.isSample && m.plan?.length) { _askMyConditions(m); return; }
     _prefillTrip({ city: m.city, country: m.country, concept: m.concept, days: m.days, title: m.title });
+  });
+  // 홈 ‘도쿄 2박 3일 체험’ — 예시 일정을 바로 보여 주고, 내 조건으로 바꿀 수 있게 한다.
+  $('#homeTrial')?.addEventListener('click', (e) => {
+    trackEvent('sample_trip_opened');
+    navigate('roadmap-detail', { meta: { city: e.currentTarget.dataset.trialCity || '도쿄' } });
   });
   $('#shareRoadmapBtn')?.addEventListener('click', _shareCurrent);
   $('#topbarShare')?.addEventListener('click', _shareCurrent);
@@ -739,6 +745,32 @@ function _resetDocTitle() {
   if (d && d.content !== DOC_DESC) d.content = DOC_DESC;
 }
 
+/** 예시 일정 → 내 조건 확인: 출발·도착 도시, 인원, 기간, 예산. 날짜는 2단계에서 고른다. */
+const _SPANS = ['당일치기', '1박 2일', '2박 3일', '3박 4일', '4박 5일', '5박 6일'];
+async function _askMyConditions(m) {
+  trackEvent('sample_trip_customize');
+  const city = (v) => (findCity(x => x.name === v) ? '' : '목록에 있는 도시 이름을 넣어 주세요. 예: 서울, 도쿄');
+  const v = await askForm({
+    title: '내 조건으로 바꾸기',
+    text: '확인하거나 바꾼 뒤 여행 만들기로 넘어가요. 출발일은 다음 화면의 달력에서 고를 수 있어요.',
+    ok: '이 조건으로 계속', cancel: '취소',
+    fields: [
+      { name: 'origin', label: '출발 도시', value: '서울', max: 30, check: city },
+      { name: 'city', label: '도착 도시', value: m.city, max: 30, check: city },
+      { name: 'people', label: '인원', type: 'choice', options: ['1명', '2명', '3명', '4명', '5명', '6명'], value: '2명', check: (x) => (x ? '' : '인원을 골라 주세요') },
+      { name: 'span', label: '기간', type: 'choice', options: _SPANS, value: _SPANS[Math.max(0, Math.min(_SPANS.length - 1, (Number(m.days) || 3) - 1))], check: (x) => (x ? '' : '기간을 골라 주세요') },
+      { name: 'budget', label: '총예산 (일행 전체, 만원)', value: '', max: 6, check: (x) => (/^\d{1,5}$/.test(x) && Number(x) >= 10 ? '' : '예산을 만원 단위 숫자로 넣어 주세요. 예: 130') },
+    ],
+  });
+  if (!v) return;
+  const days = _SPANS.indexOf(v.span) + 1;
+  _prefillTrip({
+    city: v.city, origin: v.origin, people: parseInt(v.people, 10), days, budget: Number(v.budget),
+    concept: v.city === m.city ? m.concept : undefined, title: m.title, step: 2,
+    note: '조건을 채웠어요. 출발일은 2주 뒤로 임시로 넣었어요 — 달력에서 바꾼 뒤 다음 단계로 가면 돼요.',
+  });
+}
+
 /** 코스·도시로 여행 만들기를 채운다. 작성 중인 여행이 있으면 바꿀지 먼저 묻는다. */
 async function _prefillTrip(detail) {
   const t = appState?.trip;
@@ -864,8 +896,14 @@ function _renderRoadmapDetail(m) {
     meta.replaceChildren(...pills.map(([k, v]) => el('span', { class: 'meta-pill' }, [el('span', { class: 'sr-only' }, k + ' '), v])),
       ...(m.isSample && !m.cost?.amount ? [el('span', { class: 'meta-pill meta-pill--sample' }, '예시')] : []));
   }
+  const useBtn = document.getElementById('useRoadmapBtn');
+  if (useBtn) useBtn.textContent = m.isSample && m.plan?.length ? '내 조건으로 바꾸기' : '이 코스로 여행 만들기';
   if (!body) return;
   const parts = [];
+  // 예시 일정은 사용자가 만든 일정과 헷갈리지 않게 맨 위에서 알린다.
+  if (m.isSample && m.plan?.length) parts.push(el('p', { class: 'rd-sample-flag', role: 'note' }, [
+    el('b', {}, '예시 일정'), ' — 운영팀이 만든 코스예요. 내 조건(출발 도시·인원·기간·예산)으로 만든 일정이 아니에요.',
+  ]));
   // 예상 비용 — 금액(먼저) · 포함 항목(보조) · 추정 근거(펼침)
   const costBox = document.getElementById('roadmapCost');
   if (costBox) costBox.replaceChildren();
