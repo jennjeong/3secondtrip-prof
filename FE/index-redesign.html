@@ -336,20 +336,6 @@ html.theme-dark, html.theme-dark body { background: #111418; }
         <div class="step-pane is-active" data-step-pane="1">
           <h3 class="step-h">어디서 어디로 떠나시나요?</h3>
 
-          <!-- 도착 도시 -->
-          <div class="form-row">
-            <label class="form-label" for="tripCitySearch">도착 도시</label>
-            <div class="city-search-wrap">
-              <input class="form-input" type="search" id="tripCitySearch"
-                     placeholder="예: 도쿄, NRT" autocomplete="off"
-                     role="combobox" aria-expanded="false"
-                     aria-autocomplete="list" aria-controls="citySuggestions"
-                     aria-describedby="citySelectedHint"/>
-              <button type="button" class="city-clear" id="cityClear" aria-label="도착 도시 지우기" hidden>×</button>
-              <div class="city-suggestions" id="citySuggestions" role="listbox" aria-label="도착 도시 검색 결과" hidden></div>
-            </div>
-            <p class="form-hint" id="citySelectedHint" aria-live="polite" hidden></p>
-          </div>
           <!-- 출발 도시 -->
           <div class="form-row trip-flow-field">
             <label class="form-label" for="tripOrigin" data-i18n="departureCityLabel">출발 도시</label>
@@ -366,6 +352,20 @@ html.theme-dark, html.theme-dark body { background: #111418; }
             <p class="form-hint origin-message" id="originMessage" aria-live="polite" hidden></p>
           </div>
 
+          <!-- 도착 도시 -->
+          <div class="form-row">
+            <label class="form-label" for="tripCitySearch">도착 도시</label>
+            <div class="city-search-wrap">
+              <input class="form-input" type="search" id="tripCitySearch"
+                     placeholder="예: 도쿄, NRT" autocomplete="off"
+                     role="combobox" aria-expanded="false"
+                     aria-autocomplete="list" aria-controls="citySuggestions"
+                     aria-describedby="citySelectedHint"/>
+              <button type="button" class="city-clear" id="cityClear" aria-label="도착 도시 지우기" hidden>×</button>
+              <div class="city-suggestions" id="citySuggestions" role="listbox" aria-label="도착 도시 검색 결과" hidden></div>
+            </div>
+            <p class="form-hint" id="citySelectedHint" aria-live="polite" hidden></p>
+          </div>
           <h4 class="step-subh" id="destQuickH">도착 도시 추천 <span class="form-label-meta">누르면 바로 도착 도시로 골라요</span></h4>
           <div class="dest-quick" id="destQuick" role="group" aria-labelledby="destQuickH"></div>
           <details class="dest-advanced" id="destAdvanced">
@@ -468,9 +468,11 @@ html.theme-dark, html.theme-dark body { background: #111418; }
           </form>
           <p class="form-hint" id="styleHint" aria-live="polite">‘여유로운 일정’과 ‘빽빽한 일정’은 둘 중 하나만 고를 수 있어요.</p>
           <h4 class="step-subh" id="mustH">꼭 갈 장소 <span class="form-label-meta">선택 · 쉼표로 구분, 최대 5곳</span></h4>
-          <input class="form-input" type="text" id="mustVisit" maxlength="200" placeholder="예: 가고 싶은 장소 이름" aria-labelledby="mustH" aria-describedby="mustHint"/>
+          <div class="check-add must-row">
+            <input class="form-input" type="text" id="mustVisit" maxlength="200" placeholder="예: 가고 싶은 장소 이름" aria-labelledby="mustH" aria-describedby="mustHint"/>
+            <button type="button" class="btn btn-soft btn-sm" id="mustResolve">장소 확인</button>
+          </div>
           <p class="form-hint" id="mustHint">일정을 만들 때 먼저 넣고 고정해 둬요. ‘장소 확인’으로 실제 장소를 골라 둘 수 있어요(안 해도 돼요).</p>
-          <button type="button" class="btn btn-soft btn-sm" id="mustResolve">장소 확인</button>
           <div class="must-list" id="mustList" aria-live="polite"></div>
           <h4 class="step-subh" id="moveH">이동 조건 <span class="form-label-meta">선택 · 여러 개 가능</span></h4>
           <div class="check-list needs-list" id="needsMove" role="group" aria-labelledby="moveH">
@@ -523,21 +525,23 @@ html.theme-dark, html.theme-dark body { background: #111418; }
             <div class="bs-bar" id="budgetSuggestBar" aria-hidden="true"></div>
             <dl class="bs-grid" id="budgetSuggestRows"></dl>
             <p class="form-hint" id="budgetSuggestText"></p>
+            <p class="form-hint budget-live-note" id="budgetLiveNote" aria-live="polite" hidden></p>
             <button type="button" class="btn btn-soft btn-block budget-apply" id="budgetApplyBtn">추천 예산 적용</button>
           </section>
 
-          <div class="budget-marks" id="budgetMarks" role="group" aria-label="예산 수준 빠르게 고르기">
-            <button type="button" data-budget-level="낮음">
+          <h4 class="step-subh bm-head" id="budgetMarksH">예산 수준 고르기 <span class="form-label-meta">누르면 예산에 바로 넣어요</span></h4>
+          <div class="budget-marks" id="budgetMarks" role="group" aria-labelledby="budgetMarksH">
+            <button type="button" data-budget-level="낮음" aria-pressed="false">
               <span class="bm-label">아껴서</span>
               <span class="bm-val" id="bmLow">-</span>
               <span class="bm-desc">저가 항공·2성급·간단한 식사</span>
             </button>
-            <button type="button" data-budget-level="보통">
+            <button type="button" data-budget-level="보통" aria-pressed="false">
               <span class="bm-label">보통</span>
               <span class="bm-val" id="bmMid">-</span>
               <span class="bm-desc">일반 항공·3성급·현지 평균</span>
             </button>
-            <button type="button" data-budget-level="높음">
+            <button type="button" data-budget-level="높음" aria-pressed="false">
               <span class="bm-label">넉넉하게</span>
               <span class="bm-val" id="bmHigh">-</span>
               <span class="bm-desc">대형 항공사·4성급·좋은 식당</span>
@@ -754,6 +758,7 @@ html.theme-dark, html.theme-dark body { background: #111418; }
           <div class="day-sub">
             <p class="day-sub-cost" id="dayCostLine" aria-live="polite"></p>
             <button type="button" class="checks-btn" id="dayChecksBtn" aria-expanded="false" aria-controls="dayChecks">점검</button>
+            <button type="button" class="checks-btn reorder-btn" id="btnReorder" aria-pressed="false">순서 편집</button>
           </div>
         </div>
         <section class="day-checks" id="dayChecks" aria-label="이 날 일정 점검" hidden></section>

@@ -191,8 +191,67 @@ function _parseHash() {
   return { page, meta };
 }
 
+/* ============ 좌우로 밀어 옆 화면으로 ============
+ * 아래 탭 순서(홈 · 탐색 · 내 일정 · 마이)대로, 화면 아무 곳이나 왼쪽으로 밀면 다음 탭, 오른쪽으로 밀면 이전 탭.
+ * 지도·입력칸·옆으로 넘기는 줄(날짜 탭, 추천 도시 등)·열린 창 위에서 시작한 밀기는 그 요소가 쓰게 둔다.
+ * 여행 만들기·로그인처럼 탭이 아닌 화면에서는 하지 않는다. */
+const SWIPE_SKIP = 'input, textarea, select, [contenteditable="true"], .smc-canvas, .gm-style, .nh-globe, .bottom-sheet, .sheet-backdrop, dialog, [role="dialog"], [data-no-swipe], .is-dragging, .is-edit';
+function _inSideScroller(node) {
+  for (let n = node; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth + 2) {
+      const ox = getComputedStyle(n).overflowX;
+      if (ox === 'auto' || ox === 'scroll') return true;
+    }
+  }
+  return false;
+}
+function _swipePages() {
+  return [...document.querySelectorAll('.bottom-tab-nav [data-nav-to]')]
+    .filter(b => !b.hidden && b.getClientRects().length && !['create-trip', 'auth'].includes(b.dataset.navTo))
+    .map(b => b.dataset.navTo);
+}
+function _bindSwipeNav() {
+  let sx = 0, sy = 0, st = 0, ok = false;
+  document.addEventListener('touchstart', (e) => {
+    ok = false;
+    if (e.touches.length !== 1) return;
+    const t = e.target;
+    if (t.closest?.(SWIPE_SKIP) || _inSideScroller(t)) return;
+    if (document.body.classList.contains('sheet-open') || document.querySelector('.bottom-sheet.is-visible')) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); ok = true;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (ok && e.touches.length !== 1) ok = false;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!ok) return;
+    ok = false;
+    const pt = e.changedTouches?.[0];
+    if (!pt) return;
+    const dx = pt.clientX - sx, dy = pt.clientY - sy;
+    // 빠르고(0.7초 안) 충분히 길게(70px), 세로보다 가로로 확실히 민 경우만
+    if (Date.now() - st > 700 || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    const pages = _swipePages();
+    const cur = document.documentElement.dataset.page;
+    const i = pages.indexOf(cur);
+    if (i < 0) return;
+    const to = pages[i + (dx < 0 ? 1 : -1)];
+    if (!to) return;
+    const dir = dx < 0 ? 'next' : 'prev';
+    navigate(to);
+    const page = document.querySelector('.app-page.is-active');
+    if (page && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      page.classList.remove('swipe-in-next', 'swipe-in-prev');
+      void page.offsetWidth;
+      page.classList.add(`swipe-in-${dir}`);
+      setTimeout(() => page.classList.remove(`swipe-in-${dir}`), 320);
+    }
+  }, { passive: true });
+}
+
 /* ============ Setup ============ */
 export function initNavigation() {
+  _bindSwipeNav();
   // 홈 — 내려가 있는 동안 로고가 카드 위에 겹치지 않게 숨긴다(맨 위 근처에서 다시 보인다)
   const homeScroll = document.querySelector('#homePage .page-scroll');
   const topbarEl = document.getElementById('appTopbar');
@@ -200,9 +259,9 @@ export function initNavigation() {
     let raf = 0;
     homeScroll.addEventListener('scroll', () => {
       if (raf) return;
-      raf = requestAnimationFrame(() => { raf = 0; topbarEl.classList.toggle('is-scrolled-away', homeScroll.scrollTop > 120); });
+      raf = requestAnimationFrame(() => { raf = 0; topbarEl.classList.toggle('is-scrolled', homeScroll.scrollTop > 4); topbarEl.classList.toggle('is-scrolled-away', homeScroll.scrollTop > 120); });
     }, { passive: true });
-    document.addEventListener('redesign:nav', (e) => { if (e.detail?.page !== 'home') topbarEl.classList.remove('is-scrolled-away'); });
+    document.addEventListener('redesign:nav', (e) => { if (e.detail?.page !== 'home') topbarEl.classList.remove('is-scrolled-away', 'is-scrolled'); });
   }
   // Maps the My page's data-my-nav tiles to actual destination pages.
   // (data-my-nav exists on tiles like "저장한 일정", "내 후기", etc.  Before

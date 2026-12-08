@@ -29,6 +29,7 @@
  */
 
 import { api, API_URL, trackEvent } from './redesign-api-adapter.js';
+import { dayColor } from './redesign-day-colors.js';
 import {
   $, $$, el, showToast,
   getSchedulePlaceName, getScheduleAddress,
@@ -584,7 +585,7 @@ export function drawDayMarkers(mapInst, places) {
     const adv = mapId && google.maps.marker?.AdvancedMarkerElement && google.maps.marker?.PinElement;
     let m;
     if (adv) {
-      const pin = new google.maps.marker.PinElement({ glyph: String(num), glyphColor: '#ffffff', background: PIN_COLOR, borderColor: '#ffffff' });
+      const pin = new google.maps.marker.PinElement({ glyph: String(num), glyphColor: '#ffffff', background: _pinColor(), borderColor: '#ffffff' });
       m = new google.maps.marker.AdvancedMarkerElement({ position, map: mapInst, title, content: pin.element, gmpClickable: true });
       m.__pin = pin;
     } else {
@@ -600,9 +601,10 @@ export function drawDayMarkers(mapInst, places) {
   });
 }
 
-/* 핀과 경로선은 일정 목록의 점·강조색(--r-brand)과 같은 파랑을 쓴다. Google 기본 빨간 핀은 쓰지 않는다. */
-const PIN_COLOR = '#285CAA';
+/* 핀과 경로선은 날짜별 색을 쓴다(일정 목록의 점·선과 같은 색). Google 기본 빨간 핀은 쓰지 않는다. */
+const _pinColor = () => dayColor(activeDay);
 function _pinIcon(on) {
+  const PIN_COLOR = _pinColor();
   const r = on ? 15 : 12;
   return {
     path: google.maps.SymbolPath.CIRCLE,
@@ -668,7 +670,7 @@ export function drawDayPolyline(mapInst, decodedPath) {
   });
   polyline = new google.maps.Polyline({
     path: decodedPath,
-    strokeColor: PIN_COLOR,
+    strokeColor: _pinColor(),
     strokeOpacity: 1,
     strokeWeight: 5,
     zIndex: 2,
@@ -685,7 +687,7 @@ export function drawStraightFallback(mapInst, places) {
   if (!places || places.length < 2) return;
   polyline = new google.maps.Polyline({
     path: places.map(p => ({ lat: p.lat, lng: p.lng })),
-    strokeColor: PIN_COLOR,
+    strokeColor: _pinColor(),
     strokeOpacity: 0,                                  // outline invisible
     strokeWeight: 2,
     map: mapInst,

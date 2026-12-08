@@ -26,6 +26,7 @@ import {
 } from './redesign-ui.js';
 import { regenerateSchedule, applyBudgetAlternative, budgetAlternativesFor, retryProvider, ADJUST_KEYS } from './redesign-trip-flow.js';
 import { askConfirm, showCopy } from './redesign-dialog.js';
+import { dayColor } from './redesign-day-colors.js';
 
 let appState = null;
 let activeDay = 0;
@@ -43,10 +44,18 @@ export function initSchedule(state) {
     b.textContent = editMode ? '편집 완료' : '일정 편집';
     b.classList.toggle('is-active', editMode);
     b.setAttribute('aria-pressed', String(editMode));
-    if (editMode) showToast('▲▼ 버튼이나 끌어서 순서를 바꾸고, 각 장소의 편집에서 시간·날짜·메모를 고쳐요', 3200);
+    const rb = $('#btnReorder');
+    if (rb) { rb.textContent = editMode ? '완료' : '순서 편집'; rb.setAttribute('aria-pressed', String(editMode)); rb.classList.toggle('is-active', editMode); }
+    if (editMode) showToast('⋮⋮ 손잡이를 끌거나 ▲▼ 버튼으로 순서를 바꿔요', 3200);
     $('#scheduleTimeline')?.classList.toggle('is-edit', editMode);
     renderSchedule();
   });
+
+  // 목록 바로 위의 ‘순서 편집’ — 위쪽 ‘일정 편집’과 같은 일을 한다
+  $('#btnReorder')?.addEventListener('click', () => $('#btnEditToggle')?.click());
+  // 진행 중인 일정 표시를 30초마다 새로 맞춘다(목록 전체를 다시 그리지 않고 표시만)
+  setInterval(() => { if (document.visibilityState === 'visible' && $('#schedulePage')?.classList.contains('is-active')) _tickNow(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _tickNow(); });
 
   $('#btnRegen')?.addEventListener('click', async () => {
     // 다시 만들기 전에 바뀌는 범위와 사라지는 편집을 알려 준다.
@@ -194,6 +203,7 @@ export function renderSchedule() {
   }
 
   _migrateExpenses(g);
+  _autoRepair(g);
   _resolveDay(g);
   if (empty) empty.hidden = true;
   if (timeline) timeline.hidden = false;
@@ -206,7 +216,7 @@ export function renderSchedule() {
     if (!sb.dataset.copyText) sb.dataset.copyText = sbText.textContent;
     sbText.textContent = g.viewOnly ? '보기 전용으로 공유받은 일정이에요. 보낸 사람만 고칠 수 있어요. ‘일정 저장’으로 내 계정에 보관해 둘 수 있어요.' : sb.dataset.copyText;
   }
-  ['#btnEditToggle', '#btnRegen'].forEach(s => { const b = $(s); if (b) b.hidden = !!g.viewOnly; });
+  ['#btnEditToggle', '#btnRegen', '#btnReorder'].forEach(s => { const b = $(s); if (b) b.hidden = !!g.viewOnly; });
   const mine = $('#scheduleMine'); if (mine) mine.hidden = !!g.sharedView;     // 예시 코스·공유받은 일정과 구분
   if (cta) cta.hidden = false;
   if (review) review.hidden = false;
@@ -230,6 +240,7 @@ export function renderSchedule() {
   _renderDayChips(g);
   _renderAiSummary(g);
   _renderTimeline(g);
+  _renderAutoFixNote(g);
   _renderCostSummary(g);
   _paintSaveStatus();
   _queueSync();
@@ -292,6 +303,7 @@ function _renderDayChips(g) {
       el('span', { class: 'day-chip-date' }, `${d.date.slice(5, 7)}/${d.date.slice(8, 10)} ${_dow(d.date)}`),
       el('span', { class: 'day-chip-label' }, idx === today ? `오늘 ${idx + 1}일차` : `${idx + 1}일차`),
     ]);
+    chip.style.setProperty('--chip-c', dayColor(idx));
     row.appendChild(chip);
   });
   // 고른 날의 예상 비용은 탭 아래 줄에 — 탭은 날짜만 보여 줘서 좁은 화면에서도 잘리지 않는다.
@@ -495,6 +507,7 @@ function _renderTimeline(g) {
   const tl = $('#scheduleTimeline');
   if (!tl) return;
   tl.innerHTML = '';
+  tl.style.setProperty('--day-c', dayColor(activeDay));      // 지도의 핀·선과 같은 날짜 색
   const day = g.days[activeDay];
   if (!day) return;
   const check = checkDay(g, activeDay);
@@ -585,6 +598,15 @@ function _renderTimeline(g) {
           ]) : null,
         ].filter(Boolean)), mapLink]),
         n.memo ? el('p', { class: 'schedule-place-subinfo schedule-memo' }, '메모 · ' + n.memo) : null,
+        el('form', { class: 'sc-memo-form', id: `scMemo${ai}`, hidden: true, novalidate: true, onsubmit: (e) => { e.preventDefault(); _saveMemo(activeDay, ai, e.currentTarget); } }, [
+          el('label', { class: 'sr-only', for: `scMemoIn${ai}` }, `${placeName} 메모`),
+          el('textarea', { class: 'form-input sc-memo-input', id: `scMemoIn${ai}`, rows: 2, maxLength: 200, placeholder: '예: 2층 창가 자리, 예약 번호 1234' }, a.memo || ''),
+          el('div', { class: 'sc-memo-actions' }, [
+            el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: (e) => { e.stopPropagation(); e.currentTarget.closest('form').hidden = true; } }, '취소'),
+            a.memo ? el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: (e) => { e.stopPropagation(); const f = e.currentTarget.closest('form'); f.querySelector('textarea').value = ''; _saveMemo(activeDay, ai, f); } }, '지우기') : null,
+            el('button', { type: 'submit', class: 'btn btn-primary btn-sm' }, '저장'),
+          ].filter(Boolean)),
+        ]),
         _tripStarted(g) && !g.sharedView ? el('button', {
           type: 'button', class: 'visit-btn visit-inline' + (a.visited ? ' is-on' : ''), 'aria-pressed': String(!!a.visited),
           'aria-label': `${placeName} 다녀옴 ${a.visited ? '표시 지우기' : '표시'}`,
@@ -598,6 +620,10 @@ function _renderTimeline(g) {
           type: 'button', class: 'edit-button', 'aria-label': `${placeName} 편집`,
           onclick: (e) => { e.stopPropagation(); _openEdit(activeDay, ai); },
         }, '편집'),
+        g.viewOnly || editMode ? null : el('button', {
+          type: 'button', class: 'memo-btn', 'aria-label': `${placeName} 메모 ${a.memo ? '고치기' : '쓰기'}`, 'aria-controls': `scMemo${ai}`,
+          onclick: (e) => { e.stopPropagation(); _openMemo(e.currentTarget.closest('.schedule-card'), ai); },
+        }, a.memo ? '메모 고치기' : '메모'),
         ...(movable && !g.sharedView ? [el('button', {
           type: 'button', class: 'pin-btn' + (a.pinned ? ' is-on' : ''), 'aria-pressed': String(!!a.pinned),
           'aria-label': `${placeName} ${a.pinned ? '고정 풀기' : '고정 — 다시 만들어도 남겨요'}`,
@@ -611,11 +637,11 @@ function _renderTimeline(g) {
             onclick: (e) => { e.stopPropagation(); _moveActivity(ai, ai + 1, true); _focusCard(ai + 1, '아래'); } }, '▼'),
           el('span', { class: 'drag-handle', title: '끌어서 순서 변경', 'aria-hidden': 'true' }, '⋮⋮'),
         ] : []),
-      ]),
+      ].filter(Boolean)),
     ]);
     // 카드를 누르면 지도에서 같은 장소를 강조한다(버튼·링크 제외).
     card.addEventListener('click', (e) => {
-      if (e.target.closest('button, a, summary, details')) return;
+      if (e.target.closest('button, a, summary, details, form')) return;
       _pick(ai, 'card');
     });
     if (editMode) _bindDnd(card);
@@ -638,9 +664,112 @@ function _renderTimeline(g) {
         moveText = km == null ? `이동 약 ${min}분`
           : `${km < 1.2 ? '도보' : '대중교통'} 약 ${min}분 · ${km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km'}`;
       }
-      if (moveText) tl.appendChild(el('p', { class: 'tl-move' }, moveText));
+      if (moveText) tl.appendChild(el('p', { class: 'tl-move', dataset: { after: String(ai) } }, moveText));
     }
   });
+  _tickNow();
+}
+
+/* ============ 지금 진행 중인 일정 ============
+ * 오늘 날짜의 일정을 보고 있으면, 지금 하고 있는 장소의 점이 천천히 밝아졌다 커졌다 하고
+ * 그 장소에서 다음 장소까지의 선이 시간이 흐르는 만큼 채워진다(현지 시각 기준). */
+function _tickNow() {
+  const g = appState?.generated;
+  const tl = $('#scheduleTimeline');
+  if (!g || !tl) return;
+  tl.querySelectorAll('.is-now, .is-prog').forEach(n => { n.classList.remove('is-now', 'is-prog'); n.style.removeProperty('--fill'); });
+  if (g.sharedView || editMode || _todayIndex(g) !== activeDay) return;
+  const now = nowIn(_tripTz(g));
+  if (!Number.isFinite(now?.min)) return;
+  const acts = g.days[activeDay]?.activities || [];
+  const mins = acts.map(a => _timeToMin(a?.time));
+  let cur = -1;
+  mins.forEach((m, i) => { if (Number.isFinite(m) && m <= now.min) cur = i; });
+  if (cur < 0) return;
+  const nextAt = mins.slice(cur + 1).find(Number.isFinite);
+  const stay = Number(acts[cur]?.stayMin) || 60;
+  const end = Number.isFinite(nextAt) ? nextAt : mins[cur] + stay;
+  if (now.min >= end) return;                                   // 마지막 일정까지 끝났으면 표시하지 않는다
+  const card = tl.querySelector(`.schedule-card[data-ai="${cur}"]`);
+  if (!card) return;
+  card.classList.add('is-now');
+  if (!Number.isFinite(nextAt)) return;
+  const prog = Math.min(1, Math.max(0, (now.min - mins[cur]) / Math.max(1, nextAt - mins[cur])));
+  // 선은 카드 아래쪽 점선 + 이동 안내 줄의 점선으로 이어진다 — 두 구간을 한 줄처럼 채운다
+  const move = tl.querySelector(`.tl-move[data-after="${cur}"]`);
+  const segs = [[card, Math.max(0, card.offsetHeight - 22)], move ? [move, move.offsetHeight] : null].filter(Boolean);
+  let left = prog * segs.reduce((n, [, h]) => n + h, 0);
+  segs.forEach(([node, h]) => { node.classList.add('is-prog'); node.style.setProperty('--fill', `${Math.round(Math.min(h, Math.max(0, left)))}px`); left -= h; });
+}
+
+/* ============ 장소 메모 — 더보기(⋯)에서 바로 ============ */
+function _openMemo(card, ai) {
+  const f = card?.querySelector(`#scMemo${ai}`);
+  if (!f) return;
+  f.hidden = false;
+  const ta = f.querySelector('textarea');
+  ta?.focus();
+  ta?.setSelectionRange(ta.value.length, ta.value.length);
+}
+function _saveMemo(di, ai, form) {
+  const a = appState.generated?.days?.[di]?.activities?.[ai];
+  if (!a) return;
+  const v = String(form.querySelector('textarea')?.value || '').trim().slice(0, 200);
+  if (v) a.memo = v; else delete a.memo;
+  _persist();
+  renderSchedule();
+  showToast(v ? '메모를 저장했어요' : '메모를 지웠어요');
+}
+
+/* ============ 시간 충돌 자동 맞추기 ============
+ * 일정을 띄울 때 시간이 겹치거나 모자라는 곳은 직접 고치지 않아도 되게 먼저 맞춰 둔다.
+ * 고정·직접 고친 시각은 그대로 두고, 충돌이 줄어들 때만 바꾼다. 바꾼 내용은 되돌릴 수 있다. */
+let _autoUndo = null;       // { key, days, n } — 방금 자동으로 맞추기 전 일정
+let _autoBusy = false;
+function _conflictCount(g) { return g.days.reduce((n, _, di) => n + checkDay(g, di).list.filter(_isTime).length, 0); }
+function _autoRepair(g) {
+  if (_autoBusy || g.sharedView || g.viewOnly || g.autoFixOff || !g.days?.length) return;
+  _autoBusy = true;
+  try {
+    const before = _conflictCount(g);
+    if (!before) return;
+    const plan = repairTrip(g);
+    if (!plan.changes.length) return;
+    const after = _conflictCount({ ...g, days: plan.days });
+    if (after >= before) return;
+    const key = g.tripUid || g.createdAt || '';
+    _autoUndo = { key, days: JSON.stringify(g.days), n: plan.changes.length, dropped: plan.changes.filter(c => c.type === 'drop').length, left: after };
+    g.days = plan.days;
+    _persist();
+  } catch (e) {
+    console.warn('[schedule] auto repair skipped:', e?.message || e);
+  } finally {
+    _autoBusy = false;
+  }
+}
+function _renderAutoFixNote(g) {
+  let n = $('#autoFixNote');
+  const key = g.tripUid || g.createdAt || '';
+  if (!_autoUndo || _autoUndo.key !== key) { if (n) n.hidden = true; return; }
+  if (!n) {
+    n = el('p', { class: 'auto-fix-note', id: 'autoFixNote', role: 'status' });
+    $('#scheduleSplit')?.before(n);
+  }
+  const u = _autoUndo;
+  n.replaceChildren(
+    el('span', {}, `겹치던 시간을 자동으로 맞췄어요 · ${u.n}곳${u.dropped ? `(뺀 곳 ${u.dropped}곳 포함)` : ''}${u.left ? ` · 직접 정할 곳 ${u.left}건` : ''}`),
+    el('button', { type: 'button', class: 'btn-text', onclick: () => {
+      const cur = appState.generated;
+      if (!cur || !_autoUndo) return;
+      cur.days = JSON.parse(_autoUndo.days);
+      cur.autoFixOff = true;          // 되돌렸으면 이 일정은 다시 자동으로 바꾸지 않는다
+      _autoUndo = null;
+      _persist(); renderSchedule();
+      showToast('자동으로 맞추기 전 시간으로 되돌렸어요');
+    } }, '되돌리기'),
+    el('button', { type: 'button', class: 'btn-text af-close', 'aria-label': '안내 닫기', onclick: () => { _autoUndo = null; n.hidden = true; } }, '×'),
+  );
+  n.hidden = false;
 }
 
 
@@ -1671,6 +1800,8 @@ function _bindDnd(card) {
   card.addEventListener('touchstart', (e) => {
     if (!editMode) return;
     startY = e.touches[0].clientY;
+    // ⋮⋮ 손잡이를 잡으면 바로 끌기 시작, 카드 다른 곳은 길게 눌러야(스크롤과 구분)
+    if (e.target.closest('.drag-handle')) { begin(); return; }
     pressTimer = setTimeout(begin, 200);
   }, { passive: true });
   card.addEventListener('touchmove', (e) => {

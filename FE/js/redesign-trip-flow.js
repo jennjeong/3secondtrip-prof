@@ -1000,8 +1000,118 @@ function _computeSuggested() {
   const low  = _estimatePlan(t, { ...includes, hotelType: userTypes === null ? null : 'budget',   level: '낮음', flightClass: 'lcc' });
   const mid  = _estimatePlan(t, { ...includes, hotelType: userTypes === null ? null : 'midscale', level: '보통' });
   const high = _estimatePlan(t, { ...includes, hotelType: userTypes === null ? null : 'upscale',  level: '높음', flightClass: 'fsc' });
+  _applyLivePrices(t, { low, mid, high });
   t._suggestedPlans = { low, mid, high };
   return { low: _round10(_manwon(low.total)), mid: _round10(_manwon(mid.total)), high: _round10(_manwon(high.total)) };
+}
+
+/* ============ 추천 예산 — 실시간 항공·숙소 요금 반영 ============
+ * 예산 단계에 들어오면 지금 조건(출발·도착·날짜·인원)으로 항공 최저가 1번, 숙소 목록 1번을 조회해
+ * 추천 예산의 항공·숙소 몫을 실제 요금으로 바꾼다. 같은 조건이면 다시 조회하지 않고(30분),
+ * 항공 요금은 일정을 만들 때 그대로 다시 쓴다(조회 횟수를 늘리지 않게).
+ * 조회가 안 되면 지금처럼 추정치로 보여 준다. */
+const LIVE_TTL_MS = 30 * 60 * 1000;
+let _liveBusy = '';
+function _liveKey(t) {
+  return [t.origin, t.departureAirport || '', t.city, t.arrivalAirport || '', t.startDate, t.endDate, _peopleCount(t), _roomCount(t)].join('|');
+}
+function _livePricesFor(t) {
+  const lp = t._livePrices;
+  return lp && lp.key === _liveKey(t) && Date.now() - lp.at < LIVE_TTL_MS ? lp : null;
+}
+function _pct(sorted, q) {
+  if (!sorted.length) return 0;
+  const i = Math.min(sorted.length - 1, Math.max(0, Math.round((sorted.length - 1) * q)));
+  return sorted[i];
+}
+/** 항공·숙소 몫만 실제 요금으로 바꾼다. 등급 사이의 차이(저가↔대형 항공)는 추정치의 비율을 그대로 쓴다. */
+function _applyLivePrices(t, plans) {
+  const lp = _livePricesFor(t);
+  if (!lp) return false;
+  const people = _peopleCount(t);
+  const mid = plans.mid;
+  let used = false;
+  if (lp.flightPerPax && mid.includeFlight && mid.flight > 0) {
+    const live = Math.round(lp.flightPerPax * people * (t.companion === 'group' ? 0.95 : 1) / 100) * 100;
+    for (const k of ['low', 'mid', 'high']) {
+      const p = plans[k];
+      if (!p.includeFlight || !p.flight) continue;
+      p.flight = Math.round(live * (p.flight / mid.flight) / 100) * 100;
+      p.flightLive = true;
+    }
+    used = true;
+  }
+  if (lp.hotelNightly && mid.includeHotel && mid.nights > 0) {
+    const q = { low: lp.hotelNightly.low, mid: lp.hotelNightly.mid, high: lp.hotelNightly.high };
+    for (const k of ['low', 'mid', 'high']) {
+      const p = plans[k];
+      if (!p.includeHotel || !q[k]) continue;
+      p.perRoomNight = q[k];
+      p.hotel = q[k] * p.rooms * p.nights;
+      p.hotelLive = true;
+    }
+    used = true;
+  }
+  for (const k of ['low', 'mid', 'high']) { const p = plans[k]; p.total = p.flight + p.hotel + p.local; }
+  return used;
+}
+/** 예산 단계에서 실제 요금을 한 번 받아 온다(이미 받은 조건이면 그대로 쓴다). */
+async function _fetchBudgetLive() {
+  const t = appState.trip;
+  if (!t?.cityName || !t.startDate || !t.endDate || t.endDate < t.startDate) return;
+  const key = _liveKey(t);
+  if (_livePricesFor(t) || _liveBusy === key) return;
+  _liveBusy = key;
+  _setLiveNote('loading');
+  try {
+    const features = await _withTimeout(api.features(), 8000, '기능 확인').catch(() => ({ unknown: true }));
+    const plan = { includeFlight: t.includeFlight !== false && !_isLocalTrip(t), includeHotel: (t.days || 1) > 1, hotelType: null, people: _peopleCount(t) };
+    const wantFlight = plan.includeFlight && !_groundOf(t);
+    const [fr, hr] = await Promise.all([
+      wantFlight ? _liveFlight(t, plan, features) : Promise.resolve(null),
+      plan.includeHotel ? _liveHotelList(t, plan, features) : Promise.resolve(null),
+    ]);
+    if (_liveKey(appState.trip) !== key) return;          // 그사이 조건이 바뀌었으면 버린다
+    const lp = { key, at: Date.now(), flightPerPax: fr?.perPax || 0, flightMeta: fr?.meta || null, flightState: fr?.state || null, hotelNightly: hr?.nightly || null };
+    if (lp.flightPerPax || lp.hotelNightly) appState.trip._livePrices = lp;
+    _setLiveNote(lp.flightPerPax || lp.hotelNightly ? 'live' : 'failed');
+    _refreshBudget();
+  } catch (_) {
+    _setLiveNote('failed');
+  } finally {
+    if (_liveBusy === key) _liveBusy = '';
+  }
+}
+/** 숙소 목록 한 번 — 1박 요금의 하위 25%·중앙값·상위 25%를 아껴서·보통·넉넉하게에 쓴다. */
+async function _liveHotelList(t, plan, features) {
+  if (!features.liveHotels) return null;
+  try {
+    const r = await _withTimeout(api.searchHotels({
+      query: t.cityName, check_in_date: t.startDate, check_out_date: t.endDate, adults: plan.people, currency: 'KRW',
+      country: (_guessRegion(t.country) || 'KR').toLowerCase(), language: 'ko', max_results: 25,
+    }), 20000, '실시간 숙소 요금');
+    const prices = (r?.hotels || []).map(h => Number(h.price_per_night)).filter(v => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+    if (prices.length < 3) return null;
+    const round = v => Math.round(v / 1000) * 1000;
+    return { nightly: { low: round(_pct(prices, 0.25)), mid: round(_pct(prices, 0.5)), high: round(_pct(prices, 0.75)), n: prices.length } };
+  } catch (e) {
+    trackEvent('api_fail_hotels');
+    return null;
+  }
+}
+function _setLiveNote(state) {
+  const n = $('#budgetLiveNote');
+  if (!n) return;
+  n.dataset.state = state;
+  if (state === 'loading') { n.hidden = false; n.textContent = '실제 항공·숙소 요금을 확인하고 있어요…'; return; }
+  const lp = _livePricesFor(appState.trip);
+  if (state === 'live' && lp) {
+    const hm = new Date(lp.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    const parts = [lp.flightPerPax && '항공', lp.hotelNightly && '숙소'].filter(Boolean).join('·');
+    n.hidden = false; n.textContent = `${parts} 요금은 ${hm}에 조회한 실제 요금이에요. 날짜·인원을 바꾸면 다시 계산해요.`;
+    return;
+  }
+  n.hidden = false; n.textContent = '지금은 실제 요금을 받지 못해 추정치로 보여 드려요.';
 }
 
 /** ‘741만 원’ — 자세한 금액은 title 에 둔다. */
@@ -1021,7 +1131,9 @@ function _refreshBudget() {
 
   const inp = $('#tripBudgetInput');
   if (inp && document.activeElement !== inp) inp.value = t.budget ? String(t.budget) : '';
+  if (inp) inp.placeholder = sug.mid ? `예: ${sug.mid}` : '예: 80';   // 입력 전 예시 숫자 — 추천 예산을 따른다
   _fitBudgetInput();
+  _fetchBudgetLive();
 
   const people = _peopleCount(t);
   const days = Math.max(1, t.days || 1);
@@ -1060,7 +1172,10 @@ function _refreshBudget() {
     const sm = _seasonMult(t.startDate);
     const season = sm > 1.2 ? '성수기' : (sm < 1 ? '비수기' : '준성수기');
     const tier = ({ high: '물가 높은 도시', mid: '물가 보통 도시', low: '물가 낮은 도시' })[t.cityTier] || '';
-    sText.textContent = `${[t.cityName, tier, season, t.concept && `${t.concept} 스타일`].filter(Boolean).join(' · ')} · 보통 지출 기준 추정치예요. 실제 요금과 다를 수 있어요.`;
+    const live = [plan.flightLive && '항공', plan.hotelLive && '숙소'].filter(Boolean);
+    sText.textContent = live.length
+      ? `${[t.cityName, season, t.concept && `${t.concept} 스타일`].filter(Boolean).join(' · ')} · ${live.join('·')}은 실제 요금, 식비·현지 지출은 보통 기준 추정치예요.`
+      : `${[t.cityName, tier, season, t.concept && `${t.concept} 스타일`].filter(Boolean).join(' · ')} · 보통 지출 기준 추정치예요. 실제 요금과 다를 수 있어요.`;
   }
   const lowEl = $('#bmLow'); const midEl = $('#bmMid'); const highEl = $('#bmHigh');
   if (lowEl)  lowEl.textContent  = `${sug.low}만원`;
@@ -1092,6 +1207,12 @@ function _refreshLevelBadge() {
   if (per) per.textContent = t.budget > 0 ? `${people}명 기준 1인당 약 ${Math.round(t.budget / people)}만원` : '';
   if (!badge) return;
   const sug = t._suggested || {};
+  document.querySelectorAll('[data-budget-level]').forEach(b => {
+    const v = b.dataset.budgetLevel === '낮음' ? sug.low : (b.dataset.budgetLevel === '높음' ? sug.high : sug.mid);
+    const on = !!t.budget && v === t.budget;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
   if (!sug.mid || !t.budget) { badge.textContent = ''; return; }
   const ratio = t.budget / sug.mid;
   let lvl, text;
@@ -1109,7 +1230,9 @@ function _fitBudgetInput() {
   const inp = $('#tripBudgetInput');
   if (!inp) return;
   const v = inp.value.trim();
-  const ch = v ? Math.min(8, Math.max(1, Array.from(v).reduce((n, c) => n + (/[0-9]/.test(c) ? 1 : c === ',' ? 0.5 : 1.6), 0))) : 3.7;
+  const w = (x) => Array.from(x).reduce((n, c) => n + (/[0-9]/.test(c) ? 1 : c === ',' ? 0.5 : c === ' ' || c === ':' ? 0.45 : 1.6), 0);
+  // 비어 있으면 예시 숫자(‘예: 200’) 길이에 맞춘다 — 추천 예산이 세 자리여도 잘리지 않게
+  const ch = v ? Math.min(8, Math.max(1, w(v))) : Math.min(8, Math.max(3.7, w(inp.placeholder || '') + 0.3));
   inp.style.setProperty('--ch', String(ch));
 }
 
@@ -3094,7 +3217,11 @@ async function _generateScheduleInner(t, btn, startedAt) {
 
   // Helpers to build a "transition" activity (airport/hotel) with proper fields.
   // 항공권 — 실시간(SerpApi Google Flights) 우선, 실패/미지원 시 추정 공식 폴백.
-  const _liveF = await _liveFlight(t, plan, features);
+  // 예산 단계에서 같은 조건으로 막 조회한 항공 요금이 있으면 다시 조회하지 않고 그대로 쓴다.
+  const _lpF = _livePricesFor(t);
+  const _liveF = _lpF?.flightPerPax && _lpF.flightState
+    ? { perPax: _lpF.flightPerPax, meta: _lpF.flightMeta, state: { ..._lpF.flightState, reused: true } }
+    : await _liveFlight(t, plan, features);
   const _flightPerPax = _liveF.perPax || null;      // 1인 왕복가
   const _flightSource = _flightPerPax ? 'serpapi' : 'estimate';
   const _flightMeta = _liveF.meta || null;

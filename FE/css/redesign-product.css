@@ -2305,3 +2305,111 @@ html body #homePage .home-foot.home-foot { width: min(1120px, 100% - 32px) !impo
 .fail-feedback { width: 100%; max-width: 360px; margin: 14px auto 0; text-align: left; }
 #genLoadingOverlay .fail-feedback .fail-fb-open, .fail-feedback .fail-fb-open { display: block; width: auto; padding: 0 12px; color: rgba(255,255,255,.82); margin: 0 auto; min-height: 44px; background: none; border: 0; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .fail-feedback .form-label { color: inherit; }
+
+@layer product {
+/* ===== 2026-12-08 개선 ===== */
+/* 홈을 내리면 로고가 뒤 화면(지구본·글)과 겹쳐 보였다 — 조금이라도 내려가면 머리줄에 어두운 유리 바탕을 깐다 */
+html body:has(#homePage.is-active) #appTopbar.app-topbar.is-scrolled {
+  background: rgba(8, 12, 22, .9) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4) !important; backdrop-filter: blur(18px) saturate(1.4) !important;
+  border: 1px solid rgba(255, 255, 255, .12) !important; border-width: 1px !important;
+  transition: background-color 160ms ease, opacity 160ms ease, transform 160ms ease !important;
+}
+/* 떠 있는 알약 위쪽 틈으로 글이 비쳐 보이지 않게 — 내려가 있는 동안은 맨 위에 붙은 가로 줄이 된다 */
+html body:has(#homePage.is-active) #appTopbar.app-topbar.app-topbar.is-scrolled {
+  top: 0 !important; left: 0 !important; transform: none !important; width: 100% !important; max-width: none !important;
+  border-radius: 0 !important; border-width: 0 0 1px !important; border-style: solid !important; border-color: rgba(255, 255, 255, .1) !important;
+  padding: env(safe-area-inset-top, 0px) 16px 0 !important; height: calc(56px + env(safe-area-inset-top, 0px)) !important;
+}
+@media (min-width: 1024px) {
+  html body:has(#homePage.is-active) #appTopbar.app-topbar.app-topbar.is-scrolled {
+    height: 72px !important; padding-left: max(22px, calc((100% - 1120px) / 2 + 22px)) !important; padding-right: max(9px, calc((100% - 1120px) / 2 + 9px)) !important;
+  }
+}
+
+/* 예산 수준(아껴서·보통·넉넉하게) — 누를 수 있는 선택지로 보이게: 테두리 카드 + 동그라미 표시, 고르면 파랗게 */
+html body #createTripPage .bm-head { margin: 24px 0 0 !important; }
+html body #createTripPage .budget-marks.budget-marks { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 8px !important; margin: 10px 0 0 !important; border-top: 0 !important; }
+html body #createTripPage .budget-marks.budget-marks button {
+  position: relative !important; grid-template-columns: 22px 68px minmax(0, 1fr) auto !important; column-gap: 10px !important;
+  min-height: 60px !important; padding: 10px 14px !important; cursor: pointer !important;
+  border: 1.5px solid var(--p-field) !important; border-radius: 16px !important; background: var(--p-bg, #fff) !important;
+  transition: border-color 120ms ease, background-color 120ms ease !important;
+}
+html body #createTripPage .budget-marks.budget-marks button::before {
+  content: '' !important; grid-column: 1 !important; grid-row: 1 !important; width: 20px !important; height: 20px !important;
+  border-radius: 50% !important; border: 2px solid var(--p-field) !important; box-sizing: border-box !important; background: transparent !important;
+}
+html body #createTripPage .budget-marks.budget-marks .bm-label { grid-column: 2 !important; }
+html body #createTripPage .budget-marks.budget-marks .bm-desc { grid-column: 3 !important; }
+html body #createTripPage .budget-marks.budget-marks .bm-val { grid-column: 4 !important; }
+html body #createTripPage .budget-marks.budget-marks button:hover { border-color: var(--p-link) !important; }
+html body #createTripPage .budget-marks.budget-marks button:active { background: var(--p-tint) !important; }
+html body #createTripPage .budget-marks.budget-marks button:focus-visible { outline: 2px solid var(--p-link) !important; outline-offset: 2px !important; }
+html body #createTripPage .budget-marks.budget-marks button.is-active { border-color: var(--p-link) !important; background: var(--p-tint) !important; }
+html body #createTripPage .budget-marks.budget-marks button.is-active::before { border: 6px solid var(--p-link) !important; background: #fff !important; }
+html body #createTripPage .budget-live-note[data-state="loading"] { color: var(--p-ink2) !important; }
+html body #createTripPage .budget-live-note[data-state="live"] { color: var(--p-link) !important; }
+
+/* 일정 — 휴대폰에서도 지도를 목록 위에 늘 보여 준다(맨 아래 ‘일정|지도’ 전환을 찾지 못해 지도가 없는 줄 알았다) */
+@media (max-width: 1023px) {
+  html body #schedulePage .schedule-split .schedule-map-col { display: block !important; margin: 0 0 16px !important; }
+  html body #schedulePage .schedule-split .schedule-list-col { display: block !important; }
+  html body #schedulePage .smc-canvas-wrap { height: 240px !important; }
+  html body #schedulePage #mapSec { display: none !important; }
+  /* 지도 아래 도구는 짧게 — 이동 수단과 길찾기만, 거리·시간 요약은 숨긴다 */
+  html body #schedulePage .schedule-map-card .route-info { display: none !important; }
+  html body #schedulePage .schedule-map-card .smc-toolbar { gap: 8px !important; padding: 10px 12px 12px !important; }
+  html body #schedulePage .schedule-map-card #scheduleMapOpenExt { min-height: 40px !important; }
+}
+/* 날짜별 색 — 날짜 탭의 점, 목록의 점·선이 지도의 핀·선과 같은 색 */
+html body #schedulePage .day-chip .day-chip-label::before { content: '' !important; display: inline-block !important; width: 7px !important; height: 7px !important; margin: 0 5px 1px 0 !important; border-radius: 50% !important; background: var(--chip-c, var(--p-link)) !important; vertical-align: middle !important; }
+html body #scheduleTimeline .schedule-card::after { border-color: var(--day-c, var(--p-link)) !important; }
+html body #scheduleTimeline .schedule-card:has(.pin-badge)::after { background: var(--day-c, var(--p-link)) !important; border-color: var(--day-c, var(--p-link)) !important; }
+html body #scheduleTimeline .schedule-card .sc-num { color: var(--day-c) !important; }
+/* 지금 진행 중인 장소 — 점이 천천히 밝아졌다 커졌다 */
+html body #scheduleTimeline .schedule-card.is-now::after { background: var(--day-c) !important; border-color: var(--day-c) !important; animation: tstNowGlow 2.6s ease-in-out infinite !important; }
+html body #scheduleTimeline .schedule-card.is-now .schedule-time { color: var(--day-c) !important; font-weight: 800 !important; }
+@keyframes tstNowGlow {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--day-c) 0%, transparent); opacity: .75; }
+  50% { transform: scale(1.35); box-shadow: 0 0 0 7px color-mix(in srgb, var(--day-c) 22%, transparent); opacity: 1; }
+}
+/* 다음 장소까지 지난 시간만큼 선을 채운다 — 점선 위에 같은 색 실선이 위에서부터 자란다 */
+html body #scheduleTimeline .is-prog::before {
+  background-image: linear-gradient(var(--day-c), var(--day-c)), radial-gradient(circle, var(--p-dot) 1.4px, transparent 1.7px) !important;
+  background-size: 3px var(--fill, 0px), 3px 8px !important;
+  background-position: center top, center top !important;
+  background-repeat: no-repeat, no-repeat round !important;
+  transition: background-size 600ms ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html body #scheduleTimeline .schedule-card.is-now::after { animation: none !important; transform: scale(1.2) !important; }
+  html body #scheduleTimeline .is-prog::before { transition: none !important; }
+}
+/* 장소 메모 — 더보기(⋯) › 메모 */
+html body #scheduleTimeline .sc-memo-form { display: grid !important; gap: 8px !important; margin: 8px 0 4px !important; }
+html body #scheduleTimeline .sc-memo-form[hidden] { display: none !important; }
+html body #scheduleTimeline .sc-memo-input { min-height: 64px !important; height: auto !important; padding: 10px 14px !important; border-radius: 14px !important; font-size: 15px !important; line-height: 1.45 !important; resize: vertical !important; }
+html body #scheduleTimeline .sc-memo-actions { display: flex !important; justify-content: flex-end !important; gap: 8px !important; }
+/* 자동으로 시간을 맞춘 안내 */
+html body #schedulePage .auto-fix-note { display: flex !important; flex-wrap: nowrap !important; align-items: center !important; gap: 4px 12px !important; margin: 8px 0 12px !important; padding: 10px 14px !important; border-radius: 14px !important; background: var(--p-tint) !important; font-size: 13.5px !important; color: var(--p-ink) !important; }
+html body #schedulePage .auto-fix-note[hidden] { display: none !important; }
+html body #schedulePage .auto-fix-note > span { flex: 1 1 auto !important; min-width: 0 !important; }
+html body #schedulePage .auto-fix-note .btn-text { flex: none !important; }
+html body #schedulePage .auto-fix-note .btn-text { min-height: 32px !important; font-size: 13.5px !important; font-weight: 700 !important; color: var(--p-link) !important; }
+html body #schedulePage .auto-fix-note .af-close { min-width: 32px !important; font-size: 18px !important; color: var(--p-ink2) !important; font-weight: 400 !important; }
+/* 순서 편집 손잡이 — 잡으면 바로 끌린다 */
+html body #scheduleTimeline.is-edit .drag-handle { display: inline-flex !important; align-items: center !important; justify-content: center !important; min-width: 44px !important; min-height: 44px !important; font-size: 18px !important; color: var(--p-ink2) !important; cursor: grab !important; touch-action: none !important; }
+html body #schedulePage .reorder-btn.is-active { color: var(--p-ink) !important; font-weight: 800 !important; }
+/* 좌우로 밀어 옆 화면으로 갈 때 — 민 방향에서 짧게 들어온다 */
+html body .app-page.swipe-in-next { animation: tstSwipeNext 260ms cubic-bezier(.2, .7, .2, 1) both !important; }
+html body .app-page.swipe-in-prev { animation: tstSwipePrev 260ms cubic-bezier(.2, .7, .2, 1) both !important; }
+@keyframes tstSwipeNext { from { transform: translateX(28px); opacity: .5; } to { transform: none; opacity: 1; } }
+@keyframes tstSwipePrev { from { transform: translateX(-28px); opacity: .5; } to { transform: none; opacity: 1; } }
+/* 더보기(⋯)의 ‘메모’ — 편집·고정과 같은 알약 버튼 */
+html body .timeline .schedule-card-actions .memo-btn { position: relative !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; min-height: var(--b-sm, 36px) !important; height: var(--ctl-sm, 36px) !important; padding: 0 14px !important; border: 0 !important; border-radius: 999px !important; background: var(--a-neutral) !important; color: var(--r-text) !important; font-size: 14px !important; font-weight: 700 !important; }
+/* 순서 편집 중 — 손잡이는 카드 오른쪽 위(평소 ⋯ 자리)에 둔다 */
+html body #scheduleTimeline.is-edit .schedule-card { position: relative !important; }
+html body #scheduleTimeline.is-edit .schedule-card .drag-handle { position: absolute !important; top: -10px !important; right: -8px !important; }
+html body #scheduleTimeline.is-edit .schedule-card .schedule-place-name { padding-right: 44px !important; }
+}
