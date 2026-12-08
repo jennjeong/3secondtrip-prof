@@ -38,6 +38,7 @@ let appState = null;
 let map = null;
 let markers = [];
 let polyline = null;
+let polylineCasing = null;   // 경로선 아래 흰 테두리
 let activeDay = 0;
 let travelMode = 'DRIVE';
 let lastResolved = [];                 // [{ name, address, lat, lng, place_id, order }]
@@ -583,11 +584,11 @@ export function drawDayMarkers(mapInst, places) {
     const adv = mapId && google.maps.marker?.AdvancedMarkerElement && google.maps.marker?.PinElement;
     let m;
     if (adv) {
-      const pin = new google.maps.marker.PinElement({ glyph: String(num), glyphColor: '#ffffff', background: '#1C222B', borderColor: '#1C222B' });
+      const pin = new google.maps.marker.PinElement({ glyph: String(num), glyphColor: '#ffffff', background: PIN_COLOR, borderColor: '#ffffff' });
       m = new google.maps.marker.AdvancedMarkerElement({ position, map: mapInst, title, content: pin.element, gmpClickable: true });
       m.__pin = pin;
     } else {
-      m = new google.maps.Marker({ position, map: mapInst, label: { text: String(num), color: '#ffffff', fontWeight: '900' }, title });
+      m = new google.maps.Marker({ position, map: mapInst, icon: _pinIcon(false), label: { text: String(num), color: '#ffffff', fontSize: '12px', fontWeight: '800' }, title });
     }
     m.__ai = num - 1;
     m.__pos = position;
@@ -599,12 +600,27 @@ export function drawDayMarkers(mapInst, places) {
   });
 }
 
+/* 핀과 경로선은 일정 목록의 점·강조색(--r-brand)과 같은 파랑을 쓴다. Google 기본 빨간 핀은 쓰지 않는다. */
+const PIN_COLOR = '#285CAA';
+function _pinIcon(on) {
+  const r = on ? 15 : 12;
+  return {
+    path: google.maps.SymbolPath.CIRCLE,
+    scale: r,
+    fillColor: PIN_COLOR,
+    fillOpacity: 1,
+    strokeColor: '#ffffff',
+    strokeWeight: 2.5,
+    labelOrigin: new google.maps.Point(0, 0),
+  };
+}
+
 /** 목록에서 고른 장소의 핀을 잠깐 튀게 하고 지도 가운데로 옮긴다. */
 function _highlightMarker(ai) {
   markers.forEach(x => {
     const on = x.__ai === ai;
     if (x.__pin) { x.zIndex = on ? 999 : null; x.__pin.scale = on ? 1.3 : 1; }
-    else x.setZIndex?.(on ? 999 : null);
+    else { x.setZIndex?.(on ? 999 : null); x.setIcon?.(_pinIcon(on)); }
   });
   const m = markers.find(x => x.__ai === ai);
   if (!m) return;
@@ -641,11 +657,21 @@ function _mapLoadFailed(warn, e) {
 export function drawDayPolyline(mapInst, decodedPath) {
   clearPolyline();
   if (!decodedPath?.length) return;
+  // 흰 테두리 위에 파란 선을 겹쳐, 지도 위 다른 파란 길·강과 섞이지 않게 한다
+  polylineCasing = new google.maps.Polyline({
+    path: decodedPath,
+    strokeColor: '#ffffff',
+    strokeOpacity: 1,
+    strokeWeight: 8,
+    zIndex: 1,
+    map: mapInst,
+  });
   polyline = new google.maps.Polyline({
     path: decodedPath,
-    strokeColor: '#3A6EA5',
-    strokeOpacity: 0.95,
+    strokeColor: PIN_COLOR,
+    strokeOpacity: 1,
     strokeWeight: 5,
+    zIndex: 2,
     map: mapInst,
   });
 }
@@ -659,7 +685,7 @@ export function drawStraightFallback(mapInst, places) {
   if (!places || places.length < 2) return;
   polyline = new google.maps.Polyline({
     path: places.map(p => ({ lat: p.lat, lng: p.lng })),
-    strokeColor: '#8FA9C6',
+    strokeColor: PIN_COLOR,
     strokeOpacity: 0,                                  // outline invisible
     strokeWeight: 2,
     map: mapInst,
@@ -705,6 +731,7 @@ function clearMarkers() {
 }
 function clearPolyline() {
   if (polyline) { polyline.setMap(null); polyline = null; }
+  if (polylineCasing) { polylineCasing.setMap(null); polylineCasing = null; }
 }
 
 /* ============================================================
